@@ -34,7 +34,7 @@ instant and uses no AI quota. Uploading your own PDF runs the AI live.
 
 ## Run locally
 
-Requires Node.js 22.12 or newer (Node 22 or 24 LTS; tested on 24).
+Requires Node.js 22.13+ or 24+ (tested on 24); ESLint 10 needs at least this.
 
 ```sh
 npm install

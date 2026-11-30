@@ -30,7 +30,7 @@ const WEEKDAY_RE = WEEKDAYS.flat().join('|');
 const monthIndex = (m) => MONTHS.findIndex((names) => names.includes(m));
 const weekdayIndex = (w) => WEEKDAYS.findIndex((names) => names.includes(w));
 
-/** Max characters between an item's mention and the date that belongs to it. */
+/** Max characters between the end of an item's name and a date that follows it. */
 const NEAR = 80;
 /** Dates may fall this many days outside the span of full dates printed in the syllabus. */
 const MARGIN_DAYS = 31;
@@ -51,100 +51,168 @@ const fmt = (d) =>
     timeZone: 'UTC',
   });
 
+const validDay = (month, day) => month >= 0 && month <= 11 && day >= 1 && day <= 31;
+const fullYear = (y) => (y == null ? null : y.length === 2 ? 2000 + +y : +y);
+
+// ---------------------------------------------------------------- date mentions
+
+const WD = `(?:(${WEEKDAY_RE})\\.?,?\\s+)?`;
+/** "d/m", "m/d", "d/m/yy(yy)"; dash or dot separators only with a year ("1-2" is a range). */
+const SHORT_NUMERIC = new RegExp(
+  `\\b${WD}(?<![\\d./-])(\\d{1,2})(?:/(\\d{1,2})(?:/(\\d{2}|\\d{4}))?|([.-])(\\d{1,2})\\5(\\d{2}|\\d{4}))(?![\\d]|[./-]\\d)`,
+  'g',
+);
+
 /**
- * Every date mention in normalized text: { index, end, month (0-11), day, year?, weekday? }.
- * Formats: "Mon, Dec 28", "December 28, 2026", "28 Dec 2026", "28th of December", "12/28[/2026]".
+ * Day/month order used by the syllabus's numeric dates: 'dmy' if any has a first
+ * number over 12 ("15/9"), 'mdy' if any has a second number over 12 ("9/15"),
+ * null if none or both (then an ambiguous "1/4" is not read either way).
  */
-export function findDateMentions(norm) {
-  const out = [];
-  const wd = `(?:(${WEEKDAY_RE})\\.?,?\\s+)?`;
-  const day = `(\\d{1,2})(?:st|nd|rd|th)?`;
-  const year = `(?:,?\\s+(\\d{4}))?`;
-  const patterns = [
-    [
-      new RegExp(`\\b${wd}(${MONTH_RE})\\.?\\s+${day}\\b${year}`, 'g'),
-      (m) => [m[1], m[2], m[3], m[4]],
-    ],
-    [
-      new RegExp(`\\b${wd}${day}\\s+(?:of\\s+)?(${MONTH_RE})\\b\\.?${year}`, 'g'),
-      (m) => [m[1], m[3], m[2], m[4]],
-    ],
-  ];
-  for (const [re, pick] of patterns) {
-    for (const m of norm.matchAll(re)) {
-      const [w, mon, d, y] = pick(m);
-      const month = monthIndex(mon);
-      if (month < 0 || +d < 1 || +d > 31) continue;
-      out.push({
-        index: m.index,
-        end: m.index + m[0].length,
-        month,
-        day: +d,
-        year: y ? +y : null,
-        weekday: w ? weekdayIndex(w) : null,
-      });
-    }
+export function numericOrder(norm) {
+  let dmy = false;
+  let mdy = false;
+  for (const m of norm.matchAll(SHORT_NUMERIC)) {
+    const a = +m[2];
+    const b = +(m[3] ?? m[6]);
+    if (a > 12 && b <= 12) dmy = true;
+    if (b > 12 && a <= 12) mdy = true;
   }
-  for (const m of norm.matchAll(/(?<![\d./])(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?(?![\d/])/g)) {
-    if (+m[1] < 1 || +m[1] > 12 || +m[2] < 1 || +m[2] > 31) continue;
+  return dmy === mdy ? null : dmy ? 'dmy' : 'mdy';
+}
+
+/**
+ * Every date mention in normalized text:
+ * { index, end, month (0-11), day, year?, weekday?, ambiguous?, text }.
+ * Formats: "Mon, Dec 28", "December 28, 2026", "28 Dec 2026", "28th of December",
+ * "2026-12-28", "2026.12.28", "2026년 12월 28일", "12월 28일", "28/12/2026", "12/28/26", "1/4".
+ */
+export function findDateMentions(norm, order = numericOrder(norm)) {
+  const out = [];
+  const push = (m, month, day, year, weekday, extra = {}) => {
+    if (!validDay(month, day)) return;
     out.push({
       index: m.index,
       end: m.index + m[0].length,
-      month: +m[1] - 1,
-      day: +m[2],
-      year: m[3] ? +m[3] : null,
-      weekday: null,
+      month,
+      day,
+      year: fullYear(year),
+      weekday: weekday ? weekdayIndex(weekday) : null,
+      text: m[0],
+      ...extra,
     });
+  };
+
+  const day = `(\\d{1,2})(?:st|nd|rd|th)?`;
+  const year = `(?:,?\\s+(\\d{4}))?`;
+  for (const m of norm.matchAll(new RegExp(`\\b${WD}(${MONTH_RE})\\.?\\s+${day}\\b${year}`, 'g'))) {
+    push(m, monthIndex(m[2]), +m[3], m[4], m[1]);
+  }
+  for (const m of norm.matchAll(
+    new RegExp(`\\b${WD}${day}\\s+(?:of\\s+)?(${MONTH_RE})\\b\\.?${year}`, 'g'),
+  )) {
+    push(m, monthIndex(m[3]), +m[2], m[4], m[1]);
+  }
+  // Year first: ISO and Korean-style dotted/slashed dates.
+  for (const m of norm.matchAll(
+    new RegExp(`\\b${WD}(?<![\\d./-])(\\d{4})([./-])(\\d{1,2})\\3(\\d{1,2})\\.?(?![\\d])`, 'g'),
+  )) {
+    push(m, +m[4] - 1, +m[5], m[2], m[1]);
+  }
+  for (const m of norm.matchAll(/(?:(\d{4})년\s*)?(\d{1,2})월\s*(\d{1,2})일/g)) {
+    push(m, +m[2] - 1, +m[3], m[1], null);
+  }
+  // Short numeric dates: order from the number itself, else from the whole syllabus.
+  for (const m of norm.matchAll(SHORT_NUMERIC)) {
+    const a = +m[2];
+    const b = +(m[3] ?? m[6]);
+    const y = m[4] ?? m[7];
+    const dayFirst = a > 12 ? true : b > 12 ? false : order ? order === 'dmy' : null;
+    if (dayFirst === null) {
+      if (a === b)
+        push(m, a - 1, a, y, m[1]); // "3/3" is the same either way
+      else push(m, a - 1, b, y, m[1], { ambiguous: { month: b - 1, day: a } });
+    } else if (dayFirst) push(m, b - 1, a, y, m[1]);
+    else push(m, a - 1, b, y, m[1]);
   }
   return out.sort((a, b) => a.index - b.index);
 }
 
-/** Span of fully dated (day, month, year) mentions in the syllabus itself, or null. */
-export function termBounds(sourceText) {
-  const full = findDateMentions(normalize(sourceText))
-    .filter((m) => m.year)
+/**
+ * What the syllabus itself says about dates, computed once per document:
+ * - span: earliest/latest fully dated (day, month, year) mention,
+ * - courseYears: [y-1, y+1] around the latest plausible year printed anywhere ("Fall 2026"
+ *   → its January finals; "Spring 2027" → a December start); older years (textbook
+ *   editions) don't widen it,
+ * - order: numeric date order ('dmy' | 'mdy' | null).
+ */
+export function dateContext(sourceText) {
+  const norm = normalize(sourceText);
+  const order = numericOrder(norm);
+  const full = findDateMentions(norm, order)
+    .filter((m) => m.year && !m.ambiguous)
     .map((m) => Date.UTC(m.year, m.month, m.day));
-  if (!full.length) return null;
-  return { min: new Date(Math.min(...full)), max: new Date(Math.max(...full)) };
+  const span = full.length
+    ? { min: new Date(Math.min(...full)), max: new Date(Math.max(...full)) }
+    : null;
+  const thisYear = new Date().getUTCFullYear();
+  const years = (norm.match(/(?<!\d)(?:19|20)\d{2}(?!\d)/g) ?? [])
+    .map(Number)
+    .filter((y) => y <= thisYear + 5);
+  const latest = years.length ? Math.max(...years) : null;
+  return { span, courseYears: latest ? [latest - 1, latest + 1] : null, order };
 }
 
-const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'its', 'part']);
+// ---------------------------------------------------------------- item identity
 
-/** Distinctive words (≥3 letters) and standalone numbers of a name. */
-function tokens(s) {
-  const n = normalize(s);
-  return {
-    words: [...new Set(n.match(/\p{L}{3,}/gu) ?? [])].filter((w) => !STOP.has(w)),
-    numbers: [...new Set(n.match(/\d+(?:\.\d+)?/g) ?? [])],
-  };
-}
-
+const STOP = new Set(['the', 'and', 'for', 'with', 'from', 'into', 'its', 'part', 'of', 'to']);
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const numRe = (n) => new RegExp(`(?<![\\d.])${esc(n)}(?![\\d]|\\.\\d)`);
-const wordRe = (w) => new RegExp(`(?<!\\p{L})${esc(w)}(?!\\p{L})`, 'u');
 
 /**
- * Position in `q` where it identifies the item, or -1. Every distinctive word
- * and every number of at least one identifier must be present.
+ * A regex matching the item's name as one compact phrase: its distinctive words in
+ * order, at most a few connector characters apart (no sentence break), and each
+ * number directly attached to what precedes it ("quiz #2", "structure (2)",
+ * "3.1–3.3"). "Quiz … (2)" therefore does not identify "Quiz #2".
  */
-function locateItem(q, identifiers) {
-  for (const id of identifiers) {
-    if (!id) continue;
-    const { words, numbers } = tokens(id);
-    if (!words.length && !numbers.length) continue;
-    const res = [...words.map(wordRe), ...numbers.map(numRe)];
-    const hits = res.map((re) => q.search(re));
-    if (!hits.every((h) => h >= 0)) continue;
-    // Prefer where the whole name appears; else where its first token does.
-    const whole = q.indexOf(normalize(id));
-    return whole >= 0 ? whole : Math.min(...hits);
-  }
-  return -1;
+function namePattern(id) {
+  const toks = (normalize(id).match(/\p{L}+|\d+(?:\.\d+)?/gu) ?? []).filter(
+    (t) => /\d/.test(t) || (t.length >= 3 && !STOP.has(t)),
+  );
+  if (!toks.length) return null;
+  let src = '';
+  toks.forEach((t, i) => {
+    const isNum = /\d/.test(t);
+    if (i > 0) {
+      const prevNum = /\d/.test(toks[i - 1]);
+      src += isNum
+        ? prevNum
+          ? '[^\\p{L}.;!?]{1,6}' // "3.1–3.3", "4.1, 4.2"
+          : '[^\\p{L}\\d.;!?]{0,3}' // "quiz #2", "exam 2", "(2)"
+        : '(?:(?![.;!?]\\s)[\\s\\S]){1,15}?'; // short connector, e.g. " and ", ", 3.5 "; no sentence break
+    }
+    src += isNum ? `(?<![\\d.])${esc(t)}(?!\\d|\\.\\d)` : `(?<!\\p{L})${esc(t)}(?!\\p{L})`;
+  });
+  return new RegExp(src, 'gu');
 }
 
-/** Sentence break between two positions ("Quiz 1 on Oct 2. Essay due Oct 9"). */
-const SENTENCE_BREAK = /[.;!?]\s/;
+/** Every place in `q` where one of the identifiers names the item: [{ start, end }]. */
+function findItem(q, identifiers) {
+  for (const id of identifiers) {
+    const re = id && namePattern(id);
+    if (!re) continue;
+    const hits = [...q.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+    if (hits.length) return hits;
+  }
+  return [];
+}
 
+// ---------------------------------------------------------------- date ownership
+
+const SENTENCE_BREAK = /[.;!?]\s/;
+/** Another assessment or a row label between an item and a later date: not its date. */
+const OTHER_ITEM =
+  /\b(?:quiz(?:zes)?|exams?|tests?|mid-?terms?|finals?|assignments?|homework|projects?|essays?|papers?|presentations?|labs?|reports?)\b|#\s*\d|\b(?:day|week|session|lecture|class|module|unit)\s+\d+/;
+/** A new row ("Day 5:", "Week 3") ends the scope of an earlier heading date. */
+const ROW_LABEL = /\b(?:day|week|session|lecture|class|module|unit)\s+\d+\b/;
 /**
  * A date used as a heading: "Day 2 (Wed, Dec 23): …", "Dec 28: …", "Dec 28 – …",
  * "(Sat, Jan 2, make-up): …" (a short comma clause before the colon is allowed).
@@ -156,67 +224,99 @@ const HEADING_SCOPE = 250;
 const CLOSE = 30;
 
 /**
- * The date that belongs to the item at `at`:
- * 1. the first date after it in the same sentence, within NEAR ("Essay due Oct 9"), else
- * 2. the nearest date before it, if that date is a heading within HEADING_SCOPE
- *    ("Day 4 (Mon, Dec 28): Quiz #1") or is CLOSE in the same sentence.
- * "Quiz 1 on Oct 2. Essay …" gives the essay no date.
+ * The date that belongs to one occurrence of the item, or null:
+ * 1. the first date after it, within NEAR, same sentence, with no other item in between
+ *    ("Essay due Oct 9"; not "Quiz #1, Quiz #2 on Dec 29" for Quiz #1), else
+ * 2. the nearest date before it, if it is a heading within HEADING_SCOPE with no new row
+ *    label in between ("Day 4 (Mon, Dec 28): Quiz #1"; not "…Dec 28: x. Day 5: Final"),
+ *    or CLOSE in the same sentence.
  */
-function dateFor(q, at, mentions) {
-  const after = mentions.find(
-    (m) => m.index >= at && m.index - at <= NEAR && !SENTENCE_BREAK.test(q.slice(at, m.index)),
-  );
-  if (after) return after;
-  const before = mentions.filter((m) => m.end <= at).at(-1);
+function dateFor(q, occ, mentions) {
+  const after = mentions.find((m) => m.index >= occ.end && m.index - occ.end <= NEAR);
+  if (after) {
+    const gap = q.slice(occ.end, after.index);
+    if (!SENTENCE_BREAK.test(gap) && !OTHER_ITEM.test(gap)) return after;
+  }
+  const before = mentions.filter((m) => m.end <= occ.start).at(-1);
   if (!before) return null;
-  const gap = at - before.end;
-  if (HEADING_AFTER.test(q.slice(before.end)) && gap <= HEADING_SCOPE) return before;
-  if (gap <= CLOSE && !SENTENCE_BREAK.test(q.slice(before.end, at))) return before;
+  const gap = q.slice(before.end, occ.start);
+  if (
+    HEADING_AFTER.test(q.slice(before.end)) &&
+    gap.length <= HEADING_SCOPE &&
+    !ROW_LABEL.test(gap)
+  ) {
+    return before;
+  }
+  if (gap.length <= CLOSE && !SENTENCE_BREAK.test(gap)) return before;
   return null;
 }
 
+const sameDay = (m, d) => m.month === d.getUTCMonth() && m.day === d.getUTCDate();
+
 /**
  * Is `iso` the date the quote gives for this item?
- * - the quote must identify the item (name words + numbers, or a reference's numbers),
- * - the date that belongs to that spot (see dateFor) must be `iso`'s month/day,
- * - a weekday next to it must match,
- * - a year next to it must match; otherwise the date must lie within the syllabus's own
- *   fully dated span (± MARGIN_DAYS). With no dated span at all, the year is assumed.
+ * - the quote must name the item as a compact phrase (see namePattern),
+ * - every occurrence of the item that has a date (see dateFor) must give `iso`'s day,
+ * - a weekday next to it must match; a numeric date whose order the syllabus doesn't
+ *   settle ("1/4") is not accepted,
+ * - the year: one written next to it must match; else the date must lie within the
+ *   syllabus's fully dated span (± MARGIN_DAYS); else within its printed course year;
+ *   with no year anywhere, it is accepted with yearAssumed so the student confirms it.
  */
-export function verifyDate({ quote, iso, identifiers, bounds }) {
+export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
   const d = parseIso(iso);
   if (!d) return { ok: false, reason: 'it is not a valid date' };
   const q = normalize(quote);
 
-  const at = locateItem(q, identifiers);
-  if (at < 0) return { ok: false, reason: 'the quoted text does not name this item' };
-
-  const mentions = findDateMentions(q);
+  const occurrences = findItem(q, identifiers);
+  if (!occurrences.length) return { ok: false, reason: 'the quoted text does not name this item' };
+  const mentions = findDateMentions(q, ctx.order ?? numericOrder(q));
   if (!mentions.length) return { ok: false, reason: 'the quoted text does not give a date' };
-  const nearest = dateFor(q, at, mentions);
-  if (!nearest) return { ok: false, reason: 'the date in the quote is not next to this item' };
-  if (nearest.month !== d.getUTCMonth() || nearest.day !== d.getUTCDate()) {
+
+  const owned = occurrences.map((o) => dateFor(q, o, mentions)).filter(Boolean);
+  if (!owned.length) return { ok: false, reason: 'the date in the quote is not next to this item' };
+  const amb = owned.find((m) => m.ambiguous);
+  if (amb) {
+    return {
+      ok: false,
+      reason: `the syllabus writes it as "${amb.text.trim()}", which could be read as day/month or month/day`,
+    };
+  }
+  if (!owned.every((m) => sameDay(m, d))) {
     return { ok: false, reason: 'the date next to this item in the syllabus is a different day' };
   }
-  if (nearest.weekday !== null && nearest.weekday !== d.getUTCDay()) {
+  const m = owned.find((x) => x.weekday !== null && x.weekday !== d.getUTCDay());
+  if (m) {
     return {
       ok: false,
-      reason: `the syllabus says it is a ${WEEKDAYS[nearest.weekday][0]}, but ${fmt(d)} is not`,
+      reason: `the syllabus says it is a ${WEEKDAYS[m.weekday][0]}, but ${fmt(d)} is not`,
     };
   }
-  if (nearest.year !== null) {
-    return nearest.year === d.getUTCFullYear()
+
+  const stated = owned.find((x) => x.year !== null);
+  if (stated) {
+    return stated.year === d.getUTCFullYear()
       ? { ok: true }
-      : { ok: false, reason: `the syllabus gives the year ${nearest.year}` };
+      : { ok: false, reason: `the syllabus gives the year ${stated.year}` };
   }
-  if (!bounds) return { ok: true, yearAssumed: true };
-  const lo = bounds.min.getTime() - MARGIN_DAYS * DAY_MS;
-  const hi = bounds.max.getTime() + MARGIN_DAYS * DAY_MS;
-  if (d.getTime() < lo || d.getTime() > hi) {
-    return {
-      ok: false,
-      reason: `${fmt(d)} is outside the course dates (${fmt(bounds.min)} – ${fmt(bounds.max)})`,
-    };
+  if (ctx.span) {
+    const lo = ctx.span.min.getTime() - MARGIN_DAYS * DAY_MS;
+    const hi = ctx.span.max.getTime() + MARGIN_DAYS * DAY_MS;
+    if (d.getTime() < lo || d.getTime() > hi) {
+      return {
+        ok: false,
+        reason: `${fmt(d)} is outside the course dates (${fmt(ctx.span.min)} – ${fmt(ctx.span.max)})`,
+      };
+    }
+    return { ok: true };
   }
-  return { ok: true };
+  if (ctx.courseYears) {
+    const [lo, hi] = ctx.courseYears;
+    const y = d.getUTCFullYear();
+    if (y < lo || y > hi) {
+      return { ok: false, reason: `the syllabus is for ${lo + 1}, not ${y}` };
+    }
+    return { ok: true };
+  }
+  return { ok: true, yearAssumed: true };
 }

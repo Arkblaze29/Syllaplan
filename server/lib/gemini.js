@@ -8,6 +8,10 @@ export const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-f
 const DEFAULT_DEADLINE_MS = 60_000;
 /** Don't start a new attempt with less time than this left. */
 const MIN_ATTEMPT_MS = 8_000;
+/** No single attempt may use more than this, so a stalled model can't eat the budget. */
+const ATTEMPT_CAP_MS = 25_000;
+/** Time kept back for the fallback model while the primary is being tried. */
+const FALLBACK_RESERVE_MS = 20_000;
 const ATTEMPTS_PER_MODEL = 2;
 
 export class LlmError extends Error {
@@ -30,7 +34,15 @@ function getClient() {
   return client;
 }
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Sleep that ends early (rejecting) if `signal` aborts. */
+const sleep = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal?.addEventListener('abort', () => (clearTimeout(t), reject(signal.reason)), {
+      once: true,
+    });
+  });
+const cancelled = () => new LlmError('The request was cancelled.', 499);
 const statusOf = (err) => (err instanceof ApiError ? err.status : 0);
 const isTimeout = (err) =>
   ['AbortError', 'TimeoutError'].includes(err?.name) || /abort|timed? ?out/i.test(err?.message);
@@ -61,8 +73,11 @@ function fatal(err, model) {
 /**
  * Call Gemini with a response schema and return { data, model }.
  * Everything — every attempt on every model, plus backoff — fits in `deadlineMs`.
- * Transient failures (429 / 5xx / timeout / malformed JSON) are retried briefly,
- * then the fallback model is tried. A daily-quota 429 skips straight to the fallback.
+ * Each attempt is capped (ATTEMPT_CAP_MS) and the primary model leaves
+ * FALLBACK_RESERVE_MS for the fallback. Transient failures (429 / 5xx / malformed
+ * JSON) are retried briefly; a timeout or daily-quota 429 moves to the fallback.
+ * Aborting `signal` (the client went away) stops further attempts and backoff;
+ * a request already running at Google cannot be recalled.
  */
 export async function generateJson({
   system,
@@ -70,6 +85,7 @@ export async function generateJson({
   schema,
   temperature = 0,
   deadlineMs = DEFAULT_DEADLINE_MS,
+  signal,
 }) {
   const ai = getClient();
   const models = [...new Set([MODEL, FALLBACK_MODEL].filter(Boolean))];
@@ -77,9 +93,15 @@ export async function generateJson({
   const remaining = () => deadline - Date.now();
   let lastErr;
 
-  outer: for (const model of models) {
+  for (const [m, model] of models.entries()) {
+    const reserve = m < models.length - 1 ? FALLBACK_RESERVE_MS : 0;
     for (let i = 0; i < ATTEMPTS_PER_MODEL; i++) {
-      if (remaining() < MIN_ATTEMPT_MS) break outer;
+      if (signal?.aborted) throw cancelled();
+      const attemptMs = Math.min(ATTEMPT_CAP_MS, remaining() - reserve);
+      if (attemptMs < MIN_ATTEMPT_MS) break; // next model (or give up)
+      const attemptSignal = signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(attemptMs)])
+        : AbortSignal.timeout(attemptMs);
       try {
         const response = await ai.models.generateContent({
           model,
@@ -89,21 +111,25 @@ export async function generateJson({
             temperature,
             responseMimeType: 'application/json',
             responseSchema: schema,
-            abortSignal: AbortSignal.timeout(remaining()),
+            abortSignal: attemptSignal,
           },
         });
         return { data: JSON.parse(response.text), model };
       } catch (err) {
+        if (signal?.aborted) throw cancelled();
         lastErr = err;
         const stop = fatal(err, model);
         if (stop) throw stop;
         logFailure(model, i + 1, err);
         const status = statusOf(err);
-        if (isDailyQuota(err)) break; // next model
-        const retryable =
-          status === 429 || status >= 500 || isTimeout(err) || err instanceof SyntaxError;
+        if (isDailyQuota(err) || isTimeout(err)) break; // a stalled model: try the next one
+        const retryable = status === 429 || status >= 500 || err instanceof SyntaxError;
         if (!retryable) break;
-        if (i < ATTEMPTS_PER_MODEL - 1) await sleep(Math.min(1500 * 2 ** i, remaining()));
+        if (i < ATTEMPTS_PER_MODEL - 1) {
+          await sleep(Math.min(1500 * 2 ** i, remaining()), signal).catch(() => {
+            throw cancelled();
+          });
+        }
       }
     }
   }

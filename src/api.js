@@ -27,7 +27,3 @@ export function extractFromFile(file, signal) {
   form.append('file', file);
   return call('/api/extract', { body: form, signal });
 }
-
-export function extractDemo(signal) {
-  return call('/api/extract/demo', { signal });
-}

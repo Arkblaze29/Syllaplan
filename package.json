@@ -18,7 +18,7 @@
     "format": "prettier --write ."
   },
   "engines": {
-    "node": ">=22.12"
+    "node": "^22.13.0 || >=24"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

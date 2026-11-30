@@ -192,6 +192,19 @@ export default function OutlineEditor({ outline, onChange }) {
 
 const SUBTOPIC_SEP = ' · ';
 
+/** The syllabus gave day and month but no year: the year is ours, so ask the student. */
+function YearNote({ item, onChange }) {
+  if (!item.yearAssumed) return null;
+  return (
+    <span className="pill warn">
+      Year not stated in syllabus — please confirm{' '}
+      <button className="link" onClick={() => onChange({ yearAssumed: false })}>
+        Confirm
+      </button>
+    </span>
+  );
+}
+
 function TopicRow({ t, n, onChange, onRemove, onUp, onDown }) {
   return (
     <li className="row topic">
@@ -217,7 +230,13 @@ function TopicRow({ t, n, onChange, onRemove, onUp, onDown }) {
             aria-label="Date taught"
             title="Date taught"
             value={t.taughtOn ?? ''}
-            onChange={(e) => onChange({ taughtOn: e.target.value || null, taughtOnCheck: 'user' })}
+            onChange={(e) =>
+              onChange({
+                taughtOn: e.target.value || null,
+                taughtOnCheck: 'user',
+                yearAssumed: false,
+              })
+            }
           />
         </div>
         <input
@@ -235,11 +254,16 @@ function TopicRow({ t, n, onChange, onRemove, onUp, onDown }) {
         />
         <p className="meta">
           {t.taughtOn ? (
-            <span className={`pill ${t.taughtOnCheck === 'verified' ? 'ok' : ''}`}>
-              Taught {formatDate(t.taughtOn)}
-              {t.taughtOnCheck === 'verified' && ' · found in syllabus'}
-              {t.taughtOnCheck === 'user' && ' · set by you'}
-            </span>
+            <>
+              <span
+                className={`pill ${t.taughtOnCheck === 'verified' && !t.yearAssumed ? 'ok' : ''}`}
+              >
+                Taught {formatDate(t.taughtOn)}
+                {t.taughtOnCheck === 'verified' && ' · found in syllabus'}
+                {t.taughtOnCheck === 'user' && ' · set by you'}
+              </span>
+              <YearNote item={t} onChange={onChange} />
+            </>
           ) : (
             <span className="pill">No class date</span>
           )}
@@ -296,7 +320,9 @@ function AssessmentRow({ a, categories, onChange, onRemove }) {
             type="date"
             aria-label="Date"
             value={a.date ?? ''}
-            onChange={(e) => onChange({ date: e.target.value || null, dateCheck: 'user' })}
+            onChange={(e) =>
+              onChange({ date: e.target.value || null, dateCheck: 'user', yearAssumed: false })
+            }
           />
           <label className="pct" title="This item's own share of the grade, if it has one">
             <input
@@ -339,12 +365,14 @@ function AssessmentRow({ a, categories, onChange, onRemove }) {
 
         <p className="meta">
           {a.date ? (
-            <span className={`pill ${a.dateCheck === 'verified' ? 'ok' : ''}`}>
-              {formatDate(a.date)}
-              {a.dateCheck === 'verified' && ' · found in syllabus'}
-              {a.yearAssumed && ' (year assumed)'}
-              {a.dateCheck === 'user' && ' · set by you'}
-            </span>
+            <>
+              <span className={`pill ${a.dateCheck === 'verified' && !a.yearAssumed ? 'ok' : ''}`}>
+                {formatDate(a.date)}
+                {a.dateCheck === 'verified' && ' · found in syllabus'}
+                {a.dateCheck === 'user' && ' · set by you'}
+              </span>
+              <YearNote item={a} onChange={onChange} />
+            </>
           ) : (
             <span className="pill warn">
               No date{a.dateText ? ` — syllabus says “${a.dateText}”` : ' in syllabus'}

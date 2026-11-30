@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readPdf } from '../server/lib/pdf.js';
 import { verifyOutline, quoteInSource, normalize } from '../server/lib/extract.js';
-import { verifyDate, termBounds } from '../server/lib/dates.js';
+import { verifyDate, dateContext } from '../server/lib/dates.js';
 import { assertPdf, assessTextQuality } from '../server/lib/pdf.js';
 import { verifyIssues } from '../server/lib/consistency.js';
 
@@ -120,30 +120,30 @@ test('review finding 3: the year is checked', () => {
 
 test('explicit years and weekdays must match', () => {
   const src = 'Course runs Aug 31, 2026 to Dec 11, 2026. Project due December 4, 2026.';
-  const bounds = termBounds(src);
+  const ctx = dateContext(src);
   const v = (iso, quote = 'Project due December 4, 2026') =>
-    verifyDate({ quote, iso, identifiers: ['Project'], bounds });
+    verifyDate({ quote, iso, identifiers: ['Project'], ctx });
   assert.equal(v('2026-12-04').ok, true);
   assert.equal(v('2027-12-04').ok, false); // explicit year disagrees
   // Jan 4 is a Monday in 2027 but a Sunday in 2026 (both within a wide span).
   const q = 'Day 9 (Mon, Jan 4): Quiz #2';
   const wide = { min: new Date(Date.UTC(2025, 11, 1)), max: new Date(Date.UTC(2027, 1, 1)) };
   assert.equal(
-    verifyDate({ quote: q, iso: '2027-01-04', identifiers: ['Quiz #2'], bounds: wide }).ok,
+    verifyDate({ quote: q, iso: '2027-01-04', identifiers: ['Quiz #2'], ctx: { span: wide } }).ok,
     true,
   );
   assert.equal(
-    verifyDate({ quote: q, iso: '2026-01-04', identifiers: ['Quiz #2'], bounds: wide }).ok,
+    verifyDate({ quote: q, iso: '2026-01-04', identifiers: ['Quiz #2'], ctx: { span: wide } }).ok,
     false,
   );
 });
 
 test('date formats and nearest-date pairing', () => {
-  const v = (quote, iso, id = 'Essay') =>
-    verifyDate({ quote, iso, identifiers: [id], bounds: null }).ok;
+  const v = (quote, iso, id = 'Essay') => verifyDate({ quote, iso, identifiers: [id], ctx: {} }).ok;
   assert.equal(v('Essay due December 3rd', '2026-12-03'), true);
   assert.equal(v('Essay due 3 Dec', '2026-12-03'), true);
-  assert.equal(v('Essay due 12/3', '2026-12-03'), true);
+  // 12/3 alone could be 12 Mar or 3 Dec: not read either way (see numeric tests).
+  assert.equal(v('Essay due 12/3', '2026-12-03'), false);
   assert.equal(v('Essay due Dec 30', '2026-12-03'), false);
   // Two dated items in one passage: each gets the date next to it.
   const both = 'Quiz 1 on Oct 2. Essay due Oct 9.';
@@ -176,7 +176,7 @@ test('date formats and nearest-date pairing', () => {
       quote: 'Essay due Oct 9',
       iso: '2026-10-09',
       identifiers: ['Essay'],
-      bounds: null,
+      ctx: {},
     }).yearAssumed,
     true,
   );
@@ -269,15 +269,21 @@ test('review finding 5: audit drops same-passage, off-item and stitched quotes',
   assert.equal(keep(issue({ quoteB: 'Quizzes may be given without notice.' })), false);
   // Ellipsis stitching.
   assert.equal(keep(issue({ quoteB: 'Final Exam on Jan 8 … MATLAB Chapters 1–6' })), false);
-  // Codex's bogus summary: item "Quizzes" but quote B is about "Quiz #1" only.
+  // Singular/plural: "Quizzes" is mentioned by "Quiz #1" (and vice versa). Whether the
+  // summary reads these real quotes correctly can't be checked, hence the UI's
+  // "Possible inconsistency" wording.
+  const quizIssue = (item) => ({
+    kind: 'contradiction',
+    item,
+    summary: 'x',
+    quoteA: 'Quizzes may be given without notice.',
+    quoteB: 'Day 4 (Mon, Dec 28): Quiz #1.',
+  });
+  assert.equal(keep(quizIssue('Quizzes')), true);
+  assert.equal(keep(quizIssue('Quiz')), true);
+  // But a word that merely starts the same way is not the item ("final" ≠ "finally").
   assert.equal(
-    keep({
-      kind: 'contradiction',
-      item: 'Quizzes',
-      summary: 'All quizzes have been cancelled.',
-      quoteA: 'Quizzes may be given without notice.',
-      quoteB: 'Day 4 (Mon, Dec 28): Quiz #1.',
-    }),
+    keep({ ...quizIssue('Finals'), quoteB: 'Final Exam on Jan 8: Chapters 6–8' }),
     false,
   );
   // The real issues Flash-Lite produced still pass.
@@ -304,6 +310,123 @@ test('audit drops caveats about empty template rows ("Assignment %")', () => {
     kept.map((i) => i.item),
     ['Mid-term Exam'],
   );
+});
+
+test('audit: overlapping quotes are one passage, by position in the source', () => {
+  const src = 'Final Exam on Jan 8: Chapters 6–8 and MATLAB Chapters 5–6. Later text.';
+  const issue = (quoteA, quoteB) => ({
+    kind: 'contradiction',
+    item: 'Final',
+    summary: 'x',
+    quoteA,
+    quoteB,
+  });
+  // Partial overlap (neither contains the other) is still the same place.
+  assert.equal(
+    verifyIssues(
+      [issue('Final Exam on Jan 8: Chapters 6–8', 'Chapters 6–8 and MATLAB Chapters 5–6')],
+      src,
+    ).length,
+    0,
+  );
+});
+
+// ---- Codex review #2 regressions (date verification) ----
+
+const vd = (quote, iso, id, ctx = dateContext(quote)) =>
+  verifyDate({ quote, iso, identifiers: [id], ctx }).ok;
+
+test('review 2 finding 1: the name must appear as one phrase, numbers attached', () => {
+  // "Quiz" from Quiz #1 and "2" from "(2)" must not combine into Quiz #2.
+  assert.equal(
+    check(
+      'Quiz #2',
+      '2026-12-28',
+      'Day 4 (Mon, Dec 28): Quiz #1. Chapter 3. Matrices and Matrix Algebra (2): 3.4 Subspaces',
+    ).date,
+    null,
+  );
+  // A MATLAB topic can't borrow the main course's section numbers.
+  const topic = verifyOutline(
+    {
+      ...fakeModelOutput([]),
+      topics: [
+        {
+          title: 'MATLAB Invented Topic',
+          track: 'MATLAB',
+          reference: 'Sec. 3.1–3.3',
+          taughtOn: '2026-12-24',
+          evidence: 'Day 3 (Thu, Dec 24): Chapter 3. Matrices and Matrix Algebra (1): 3.1–3.3.',
+        },
+      ],
+    },
+    text,
+  ).topics[0];
+  assert.equal(topic.taughtOn, null);
+  // Titles joined from several sections still match ("…Independence, 3.5 Geometry…").
+  assert.equal(
+    vd(
+      'Day 4 (Mon, Dec 28): Quiz #1. Chapter 3. Matrices and Matrix Algebra (2): 3.4 Subspaces and Linear Independence, 3.5 Geometry of Linear Systems.',
+      '2026-12-28',
+      'Subspaces and Linear Independence and Geometry of Linear Systems',
+    ),
+    true,
+  );
+});
+
+test('review 2 finding 2: a date does not cross other items or rows', () => {
+  assert.equal(vd('Quiz #1, Quiz #2 on Dec 29.', '2026-12-29', 'Quiz #1'), false);
+  assert.equal(vd('Quiz #1, Quiz #2 on Dec 29.', '2026-12-29', 'Quiz #2'), true);
+  const rows = 'Day 4 (Mon, Dec 28): Vectors. Day 5: Matrices. Day 6: Final Exam.';
+  assert.equal(vd(rows, '2026-12-28', 'Final Exam'), false);
+  assert.equal(vd(rows, '2026-12-28', 'Vectors'), true);
+  // A second mention carries the date.
+  assert.equal(
+    vd('Final Exam details follow. Final Exam on Jan 8.', '2027-01-08', 'Final Exam'),
+    true,
+  );
+  // Two mentions giving different dates: not verified.
+  assert.equal(vd('Final Exam on Jan 8. Final Exam on Jan 9.', '2027-01-08', 'Final Exam'), false);
+});
+
+test('review 2 finding 3: printed course year limits years; none → assumed', () => {
+  const fall = dateContext('Fall 2026 syllabus. Textbook (2019 edition). Quiz #1 on Sep 15');
+  assert.deepEqual(fall.courseYears, [2025, 2027]);
+  const v = (iso, quote = 'Quiz #1 on Sep 15', id = 'Quiz #1') =>
+    verifyDate({ quote, iso, identifiers: [id], ctx: fall });
+  assert.equal(v('2026-09-15').ok, true);
+  assert.equal(v('2036-09-15').ok, false);
+  assert.equal(v('2027-01-12', 'Final Exam on Jan 12', 'Final Exam').ok, true); // January finals
+  assert.equal(v('2026-09-15').yearAssumed, undefined);
+  // No year anywhere: kept, and the topic carries the flag too.
+  const topic = verifyOutline(
+    {
+      ...fakeModelOutput([]),
+      topics: [{ title: 'Limits', taughtOn: '2026-09-15', evidence: 'Sep 15: Limits' }],
+    },
+    'Sep 15: Limits and more',
+  ).topics[0];
+  assert.equal(topic.taughtOnCheck, 'verified');
+  assert.equal(topic.yearAssumed, true);
+});
+
+test('review 2 finding 4: numeric dates (SG/KR/US) and weekdays', () => {
+  assert.equal(vd('Tue, 1/4/2027: Quiz #1', '2027-01-04', 'Quiz #1'), false); // weekday checked
+  assert.equal(vd('Quiz #1 on 28/12/2026', '2026-12-28', 'Quiz #1'), true); // SG
+  assert.equal(vd('Quiz #1: 2026.12.28', '2026-12-28', 'Quiz #1'), true); // KR
+  assert.equal(vd('Quiz #1: 2026년 12월 28일', '2026-12-28', 'Quiz #1'), true); // KR
+  assert.equal(vd('Quiz #1 on 2026-09-15', '2026-09-15', 'Quiz #1'), true); // ISO
+  assert.equal(vd('Quiz #1 on 9/15/26', '2026-09-15', 'Quiz #1'), true); // US, 2-digit year
+  // "1/4" alone is ambiguous: not read either way.
+  assert.equal(vd('Quiz #1 on 1/4', '2027-01-04', 'Quiz #1'), false);
+  assert.equal(vd('Quiz #1 on 1/4', '2027-04-01', 'Quiz #1'), false);
+  // The syllabus's other dates settle the order.
+  const dayFirst = { ...dateContext('Quiz #2 on 15/9'), span: null };
+  const monthFirst = { ...dateContext('Quiz #2 on 9/15'), span: null };
+  assert.equal(vd('Quiz #1 on 1/4', '2026-04-01', 'Quiz #1', dayFirst), true);
+  assert.equal(vd('Quiz #1 on 1/4', '2026-01-04', 'Quiz #1', monthFirst), true);
+  // Ranges are not dates.
+  assert.equal(vd('Quiz #1 covers Chapters 1-2', '2026-01-02', 'Quiz #1'), false);
 });
 
 test('non-PDF bytes are rejected', () => {

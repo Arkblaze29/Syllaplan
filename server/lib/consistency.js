@@ -1,6 +1,6 @@
 import { Type as T } from '@google/genai';
 import { generateJson } from './gemini.js';
-import { normalize, quoteInSource } from './extract.js';
+import { normalize, quoteSpans } from './text.js';
 
 // A second, narrowly focused pass: find places where the syllabus disagrees
 // with itself. Every issue must cite the syllabus verbatim, and the server
@@ -61,12 +61,13 @@ Rules:
 - Report only real differences. Do not report things that agree. Do not speculate.
 - Ignore grading components with no weight or a blank/0% weight (e.g. "Assignment %" in a template table): they are unused template rows, not issues.`;
 
-export async function findIssues(text, { deadlineMs = 45_000 } = {}) {
+export async function findIssues(text, { deadlineMs = 45_000, signal } = {}) {
   const { data } = await generateJson({
     system: SYSTEM,
     prompt: `Syllabus text:\n"""\n${text}\n"""`,
     schema: SCHEMA,
     deadlineMs,
+    signal,
   });
   return verifyIssues(data.issues ?? [], text);
 }
@@ -74,15 +75,32 @@ export async function findIssues(text, { deadlineMs = 45_000 } = {}) {
 /** A form row with a label and an unfilled percentage, e.g. "Assignment %". Not an issue. */
 const EMPTY_TEMPLATE_ROW = /^[^\d%]{1,40}%$/;
 
-/** Word stems (first 5 letters) of the item's distinctive words, e.g. "quizzes" → "quizz". */
-const stems = (s) =>
-  (normalize(s).match(/\p{L}{4,}/gu) ?? []).map((w) => w.slice(0, 5)).filter(Boolean);
+const STOP = new Set(['the', 'and', 'for', 'with', 'all', 'any', 'each', 'course']);
+
+/** Singular form of a word: "quizzes" → "quiz", "exams" → "exam", "studies" → "study". */
+export function singular(w) {
+  if (/(?:zz|ss|x|ch|sh)es$/.test(w)) return w.slice(0, w.endsWith('zzes') ? -3 : -2);
+  if (/[^aeiou]ies$/.test(w)) return `${w.slice(0, -3)}y`;
+  if (/[^s]s$/.test(w) && w.length > 3) return w.slice(0, -1);
+  return w;
+}
+
+/** The item's distinctive words, singularised: "Quizzes" → ["quiz"]. */
+const itemWords = (s) =>
+  (normalize(s).match(/\p{L}{3,}/gu) ?? []).filter((w) => !STOP.has(w)).map(singular);
+
+/** Does the text mention one of the words, in singular or plural, as a whole word? */
+const mentions = (text, words) =>
+  (normalize(text).match(/\p{L}+/gu) ?? []).some((w) => words.includes(singular(w)));
+
+/** Can the two quotes be read as two separate places (not overlapping) in the source? */
+const separatePlaces = (a, b) => a.some((x) => b.some((y) => x.end <= y.start || y.end <= x.start));
 
 /**
  * What the server can check: each quote is a contiguous passage of the syllabus,
- * a contradiction cites two different passages, and each quote mentions the item.
- * What it cannot check is the AI's reading of them, so the UI labels these as
- * possible inconsistencies, not verified ones.
+ * a contradiction cites two separate (non-overlapping) passages, and each quote
+ * mentions the item. What it cannot check is the AI's reading of them, so the UI
+ * labels these as possible inconsistencies, not verified ones.
  */
 export function verifyIssues(issues, sourceText) {
   const norm = normalize(sourceText);
@@ -90,21 +108,20 @@ export function verifyIssues(issues, sourceText) {
   const kept = [];
   for (const i of issues) {
     const quotes = i.kind === 'contradiction' ? [i.quoteA, i.quoteB] : [i.quoteA];
-    const itemStems = stems(i.item);
-    const problem = !quotes.every((q) => q && quoteInSource(q, norm))
-      ? 'quote not found in syllabus'
+    const spans = quotes.map((q) => (q ? quoteSpans(q, norm) : []));
+    const words = itemWords(i.item);
+    const problem = !spans.every((s) => s.length)
+      ? 'quote-not-found'
       : i.kind === 'caveat' && EMPTY_TEMPLATE_ROW.test(normalize(i.quoteA))
-        ? 'empty template row'
-        : i.kind === 'contradiction' &&
-            (normalize(i.quoteA).includes(normalize(i.quoteB)) ||
-              normalize(i.quoteB).includes(normalize(i.quoteA)))
-          ? 'both quotes are the same passage'
-          : itemStems.length &&
-              !quotes.every((q) => itemStems.some((s) => normalize(q).includes(s)))
-            ? 'a quote does not mention the item'
+        ? 'empty-template-row'
+        : i.kind === 'contradiction' && !separatePlaces(spans[0], spans[1])
+          ? 'same-passage'
+          : words.length && !quotes.every((q) => mentions(q, words))
+            ? 'item-not-mentioned'
             : null;
     if (problem) {
-      console.warn(`[consistency] dropped issue (${problem}): ${i.item}`);
+      // Reason code only: the item name is syllabus content and stays out of logs.
+      console.warn(`[consistency] dropped issue: ${problem}`);
       continue;
     }
     const key = normalize(i.summary);

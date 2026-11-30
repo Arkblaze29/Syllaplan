@@ -16,10 +16,19 @@ export function createApp() {
   });
 
   app.post('/api/extract', upload.single('file'), async (req, res, next) => {
+    // If the student cancels or closes the tab, stop retrying on their behalf.
+    const ctl = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) ctl.abort();
+    });
     try {
       if (!req.file) throw new PdfError('No file received. Choose a PDF to upload.');
-      res.json(await analyse(req.file.buffer, req.file.originalname));
+      const result = await analyse(req.file.buffer, req.file.originalname, {
+        signal: ctl.signal,
+      });
+      if (!ctl.signal.aborted) res.json(result);
     } catch (err) {
+      if (ctl.signal.aborted) return console.warn('[server] request cancelled by client');
       next(err);
     }
   });
@@ -32,7 +41,8 @@ export function createApp() {
     if (err instanceof PdfError || err instanceof LlmError) {
       return res.status(err.status).json({ error: err.message });
     }
-    console.error('[server] unexpected error:', err?.name, err?.message);
+    // Name only: messages can quote request or syllabus content.
+    console.error('[server] unexpected error:', err?.name ?? 'unknown');
     res.status(500).json({ error: 'Something went wrong on the server.' });
   });
 

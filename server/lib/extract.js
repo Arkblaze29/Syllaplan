@@ -3,7 +3,7 @@ import { Type as T } from '@google/genai';
 import { generateJson } from './gemini.js';
 import { findIssues } from './consistency.js';
 import { normalize, quoteInSource } from './text.js';
-import { parseIso, termBounds, verifyDate } from './dates.js';
+import { dateContext, parseIso, verifyDate } from './dates.js';
 
 export { normalize, quoteInSource };
 
@@ -149,21 +149,31 @@ Rules:
 6. When a topic is taught on a dated class day, set taughtOn to that day and make its evidence quote include the day label with the date.
 7. Do not include teaching-method percentages (lecture/practice split) in grading.`;
 
-export async function extractOutline(text) {
+export async function extractOutline(text, { signal } = {}) {
   const clipped = text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) : text;
   // Structure extraction and the consistency audit are independent: start both now.
   // The audit is a bonus: if it fails or is slow, the outline is returned without it.
-  const audit = findIssues(clipped).catch((err) => {
-    console.warn('[consistency] skipped:', err.message);
+  const auditCtl = new AbortController();
+  const auditSignal = signal ? AbortSignal.any([signal, auditCtl.signal]) : auditCtl.signal;
+  const audit = findIssues(clipped, { signal: auditSignal }).catch((err) => {
+    console.warn('[consistency] skipped:', err?.status ?? err?.name);
     return null;
   });
-  const { data, model } = await generateJson({
-    system: SYSTEM,
-    prompt: `Syllabus text:\n"""\n${clipped}\n"""`,
-    schema: OUTLINE_SCHEMA,
-    deadlineMs: 60_000,
-  });
+  let data, model;
+  try {
+    ({ data, model } = await generateJson({
+      system: SYSTEM,
+      prompt: `Syllabus text:\n"""\n${clipped}\n"""`,
+      schema: OUTLINE_SCHEMA,
+      deadlineMs: 60_000,
+      signal,
+    }));
+  } catch (err) {
+    auditCtl.abort(); // no outline, so no point finishing the audit
+    throw err;
+  }
   const issues = await Promise.race([audit, sleep(AUDIT_GRACE_MS).then(() => null)]);
+  auditCtl.abort(); // stop any further audit retries once we've stopped waiting
   const outline = verifyOutline(data, text, { truncated: clipped.length < text.length });
   return {
     ...outline,
@@ -183,7 +193,7 @@ function checkDated({ evidence, date, identifiers }, ctx) {
   const evidenceFound = quoteInSource(evidence, ctx.normSource);
   if (!date) return { evidenceFound, date: null, dateCheck: 'none' };
   const v = evidenceFound
-    ? verifyDate({ quote: evidence, iso: date, identifiers, bounds: ctx.bounds })
+    ? verifyDate({ quote: evidence, iso: date, identifiers, ctx: ctx.dates })
     : { ok: false, reason: 'the quote given for it could not be found in the syllabus text' };
   if (v.ok) {
     return {
@@ -211,14 +221,23 @@ const refNumbers = (ref) => {
   const nums = ref?.match(/\d+(?:\.\d+)?/g) ?? [];
   return nums.length >= 2 || nums.some((n) => n.includes('.')) ? nums.join(' ') : null;
 };
+/** A track topic's numbers identify it only next to the track name ("MATLAB 3.1 3.2"). */
+const refIdentifier = (ref, track) => {
+  const nums = refNumbers(ref);
+  return nums && track ? `${track} ${nums}` : nums;
+};
 
 export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
-  const ctx = { normSource: normalize(sourceText), bounds: termBounds(sourceText) };
+  const ctx = { normSource: normalize(sourceText), dates: dateContext(sourceText) };
   const notes = (raw.notes ?? []).map(String).filter(Boolean);
 
   const topics = (raw.topics ?? []).map((t) => {
     const chk = checkDated(
-      { evidence: t.evidence, date: t.taughtOn, identifiers: [t.title, refNumbers(t.reference)] },
+      {
+        evidence: t.evidence,
+        date: t.taughtOn,
+        identifiers: [t.title, refIdentifier(t.reference, clean(t.track))],
+      },
       ctx,
     );
     return {
@@ -229,6 +248,7 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
       subtopics: (t.subtopics ?? []).map(String).filter(Boolean),
       taughtOn: chk.date,
       taughtOnCheck: chk.dateCheck,
+      ...(chk.yearAssumed && { yearAssumed: true }),
       ...(chk.suggestedDate && {
         suggestedTaughtOn: chk.suggestedDate,
         taughtOnReason: chk.dateCheckReason,
