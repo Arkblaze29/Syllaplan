@@ -2,7 +2,22 @@
 
 Upload a syllabus PDF → get the course structure, a dated study plan, and practice quizzes.
 
-Built for SLAY HACKS 2026. _Work in progress: milestones 1 (upload + extraction), 2 (study plan) and 3 (quizzes) are done; polish and deploy are next._
+**Try it: <https://syllaplan-189g.netlify.app/>** — click **Try the demo syllabus** for an
+instant walk-through (no AI quota used), or upload your own syllabus PDF.
+
+Built for SLAY HACKS 2026. Every date in the plan comes from your syllabus, from you, or from your
+start date — never guessed — and quizzes made from your notes quote the line each question came
+from, checked word for word.
+
+> The live site is on free hosting: the first visit after a quiet spell may show "Waking up the
+> server" for up to a minute, and each visitor gets 3 live uploads and 10 quizzes a day. The demo
+> always works. See [Deploy your own](#deploy-your-own) to run it with your own key.
+
+| Upload or try the demo | Check what the AI found |
+| --- | --- |
+| ![Landing page with the syllabus drop box and three cards: Read, Plan, Practise](docs/screenshots/landing.png) | ![Outline with possible inconsistencies quoted word for word from the syllabus](docs/screenshots/outline.png) |
+| **A day-by-day study plan** | **Quizzes from your own notes** |
+| ![Study plan with calendar dates and colour-coded study, preview and review items](docs/screenshots/plan.png) | ![Quiz question with the quoted line from the course notes](docs/screenshots/quiz.png) |
 
 ## How it works
 

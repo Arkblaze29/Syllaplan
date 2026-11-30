@@ -79,3 +79,9 @@ test('health reports how many proxy hops the request came through (a count, no a
   assert.equal(h.forwardedFor, 2);
   assert.ok(!JSON.stringify(h).includes('9.9.9.9'));
 });
+
+test('CORS: an allowed origin configured with a trailing slash still matches', async () => {
+  const base = await serve({ allowedOrigins: [`${ORIGIN}/`] });
+  const r = await fetch(`${base}/api/health`, { headers: { Origin: ORIGIN } });
+  assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
+});

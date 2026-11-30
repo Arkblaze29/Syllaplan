@@ -21,11 +21,13 @@ const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX
 export function createApp({ guard = null, allowedOrigins = [], trustProxy = false } = {}) {
   const app = express();
   if (trustProxy) app.set('trust proxy', trustProxy);
+  // Browsers send the origin with no trailing slash; tolerate one in the setting.
+  const origins = allowedOrigins.map((o) => o.trim().replace(/\/+$/, ''));
 
   // The web page is served from another site (Netlify): only that origin may call the API.
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && allowedOrigins.includes(origin)) {
+    if (origin && origins.includes(origin)) {
       res.set({
         'Access-Control-Allow-Origin': origin,
         Vary: 'Origin',
