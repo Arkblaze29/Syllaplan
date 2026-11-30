@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.vercel/
+*.log
+.DS_Store
+
+# Private planning notes and the original download (demo copy lives in demo/)
+SLAY HACKS 2026 - Syllabus Agent build spec.md
+2026_WAY_UIC2303-11_Syllabus.pdf

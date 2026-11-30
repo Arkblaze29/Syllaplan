@@ -1,0 +1,67 @@
+// Usage: npm run check:extract -- [path/to/file.pdf]
+// Runs the full extraction (needs GEMINI_API_KEY) and checks the demo facts.
+import { readFile } from 'node:fs/promises';
+import { readPdf, assessTextQuality } from '../server/lib/pdf.js';
+import { extractOutline } from '../server/lib/extract.js';
+
+const file = process.argv[2] ?? 'demo/syllabus.pdf';
+const { pageCount, text } = await readPdf(await readFile(file));
+console.log('quality:', assessTextQuality(text, pageCount).level);
+const t0 = Date.now();
+let outline;
+try {
+  outline = await extractOutline(text);
+} catch (err) {
+  console.error(`Extraction failed: ${err.message}`);
+  process.exit(1);
+}
+console.log(`extraction took ${((Date.now() - t0) / 1000).toFixed(1)}s\n`);
+console.log(JSON.stringify(outline, null, 2));
+
+if (file === 'demo/syllabus.pdf') {
+  const find = (re) => outline.assessments.find((a) => re.test(a.name));
+  const expect = [
+    ['13 sessions', outline.sessions.length === 13],
+    ['first session 2026-12-22', outline.sessions[0]?.date === '2026-12-22'],
+    ['last session 2027-01-08', outline.sessions.at(-1)?.date === '2027-01-08'],
+    ['Quiz #1 2026-12-28', find(/quiz\s*#?\s*1/i)?.date === '2026-12-28'],
+    ['Quiz #2 2027-01-04', find(/quiz\s*#?\s*2/i)?.date === '2027-01-04'],
+    ['Quiz #3 2027-01-07', find(/quiz\s*#?\s*3/i)?.date === '2027-01-07'],
+    ['Final 2027-01-08', find(/final/i)?.date === '2027-01-08'],
+    ['Onramp 2026-12-28', find(/onramp/i)?.date === '2026-12-28'],
+    ['Midterm 1 undated', find(/midterm.*1/i) && find(/midterm.*1/i).date === null],
+    ['Midterm 2 undated', find(/midterm.*2/i) && find(/midterm.*2/i).date === null],
+    [
+      'topics dated (≥ 10 verified)',
+      outline.topics.filter((t) => t.taughtOnCheck === 'verified').length >= 10,
+    ],
+    ['class 09:30–12:25', /09:30.*12:25/.test(outline.course.meetingTime ?? '')],
+    [
+      'grading 30/30/20/10/10',
+      JSON.stringify(outline.grading.map((g) => g.weight)) === '[30,30,20,10,10]',
+    ],
+  ];
+  console.log('\n===== DEMO FACT CHECK =====');
+  for (const [label, ok] of expect) console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);
+
+  // Known contradictions in the demo syllabus (found by hand). Reported, not
+  // asserted: the audit is a best-effort warning, and its quotes are verified.
+  const blob = JSON.stringify(outline.issues).toLowerCase();
+  const known = [
+    [
+      'one midterm vs Midterm Exam 1 & 2',
+      /an online midterm exam/.test(blob) && /midterm exam [12]/.test(blob),
+    ],
+    ['Midterm 1 "Sections 1-2" vs Chapters', /sections 1-2/.test(blob)],
+    [
+      'Final MATLAB Ch 1–6 vs 5–6',
+      /matlab chapters 1[–-]6/.test(blob) && /matlab chapters 5[–-]6/.test(blob),
+    ],
+    [
+      'Onramp "Week 1" vs due Dec 28',
+      /onramp/.test(blob) && /week 1/.test(blob) && /dec 28/.test(blob),
+    ],
+  ];
+  console.log('\n===== KNOWN CONTRADICTIONS =====');
+  for (const [label, ok] of known) console.log(`${ok ? 'FOUND ' : 'MISSED'}  ${label}`);
+}
