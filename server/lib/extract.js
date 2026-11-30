@@ -22,7 +22,10 @@ export const OUTLINE_SCHEMA = {
       type: T.OBJECT,
       properties: {
         title: str('Course title, as written.'),
-        code: str('Course code and section, e.g. "CS101-02".', true),
+        code: str(
+          'Course code (and section if given), e.g. "CS101-02" or "MATH1010" — the letters+digits catalog code, which may appear anywhere on the page, even detached from its label. Not a purely numeric class/registration number (e.g. "Class No. 40711"), unless no other code exists.',
+          true,
+        ),
         institution: str('School or program.', true),
         term: str('Term or semester, e.g. "Fall 2026".', true),
         instructor: str('Instructor name(s).', true),

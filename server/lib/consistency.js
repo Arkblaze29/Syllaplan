@@ -58,7 +58,8 @@ Method:
 
 Rules:
 - quoteA and quoteB must each be ONE continuous passage copied exactly from the text (whitespace may be normalised; never use "..." or "…"). They must be two different places in the text, each must contain the item's name or a word of it (e.g. "midterm", "final", "onramp"), and each must include the conflicting words.
-- Report only real differences. Do not report things that agree. Do not speculate.`;
+- Report only real differences. Do not report things that agree. Do not speculate.
+- Ignore grading components with no weight or a blank/0% weight (e.g. "Assignment %" in a template table): they are unused template rows, not issues.`;
 
 export async function findIssues(text, { deadlineMs = 45_000 } = {}) {
   const { data } = await generateJson({
@@ -69,6 +70,9 @@ export async function findIssues(text, { deadlineMs = 45_000 } = {}) {
   });
   return verifyIssues(data.issues ?? [], text);
 }
+
+/** A form row with a label and an unfilled percentage, e.g. "Assignment %". Not an issue. */
+const EMPTY_TEMPLATE_ROW = /^[^\d%]{1,40}%$/;
 
 /** Word stems (first 5 letters) of the item's distinctive words, e.g. "quizzes" → "quizz". */
 const stems = (s) =>
@@ -89,13 +93,16 @@ export function verifyIssues(issues, sourceText) {
     const itemStems = stems(i.item);
     const problem = !quotes.every((q) => q && quoteInSource(q, norm))
       ? 'quote not found in syllabus'
-      : i.kind === 'contradiction' &&
-          (normalize(i.quoteA).includes(normalize(i.quoteB)) ||
-            normalize(i.quoteB).includes(normalize(i.quoteA)))
-        ? 'both quotes are the same passage'
-        : itemStems.length && !quotes.every((q) => itemStems.some((s) => normalize(q).includes(s)))
-          ? 'a quote does not mention the item'
-          : null;
+      : i.kind === 'caveat' && EMPTY_TEMPLATE_ROW.test(normalize(i.quoteA))
+        ? 'empty template row'
+        : i.kind === 'contradiction' &&
+            (normalize(i.quoteA).includes(normalize(i.quoteB)) ||
+              normalize(i.quoteB).includes(normalize(i.quoteA)))
+          ? 'both quotes are the same passage'
+          : itemStems.length &&
+              !quotes.every((q) => itemStems.some((s) => normalize(q).includes(s)))
+            ? 'a quote does not mention the item'
+            : null;
     if (problem) {
       console.warn(`[consistency] dropped issue (${problem}): ${i.item}`);
       continue;

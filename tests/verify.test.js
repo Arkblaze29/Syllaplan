@@ -293,6 +293,19 @@ test('review finding 5: audit drops same-passage, off-item and stitched quotes',
   );
 });
 
+test('audit drops caveats about empty template rows ("Assignment %")', () => {
+  const src = 'Evaluation Attendance 20% Quiz % Assignment \t% Mid-term Exam 40% Final Exam 40%';
+  const caveat = (quoteA, item) => ({ kind: 'caveat', item, summary: 'x', quoteA });
+  const kept = verifyIssues(
+    [caveat('Assignment \t%', 'Assignment'), caveat('Mid-term Exam 40%', 'Mid-term Exam')],
+    src,
+  );
+  assert.deepEqual(
+    kept.map((i) => i.item),
+    ['Mid-term Exam'],
+  );
+});
+
 test('non-PDF bytes are rejected', () => {
   assert.throws(() => assertPdf(Buffer.from('hello world')), /not a PDF/);
 });
