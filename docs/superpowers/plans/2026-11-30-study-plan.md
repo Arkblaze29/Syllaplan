@@ -243,7 +243,7 @@ test('isDateless and sessionKey', () => {
 - Modify: `demo/extraction.json` (via `npm run demo:save`), `README.md` (how the plan works; "no invented dates" incl. calculated dates)
 
 - [ ] **Step 1:** `npm run demo:save` (2 AI calls). Then `npm run check:extract -- --from demo/extraction.json` — Expected: all facts PASS including Task 1's two new ones. If a fact fails, inspect, fix the prompt, re-save once.
-- [ ] **Step 2:** `npm run check:extract -- "Calculus-1_Shen-Yang-1.pdf"` — Expected: 0 dated items, Mid-term Exam `session` = "Day 6", ≥ 8 topics with a session label.
+- [ ] **Step 2:** `npm run check:extract -- "Calculus-1.pdf"` — Expected: 0 dated items, Mid-term Exam `session` = "Day 6", ≥ 8 topics with a session label.
 - [ ] **Step 3:** Browser: upload the Calculus PDF live → enter start date 2026-12-28 with Mon–Fri → plan shows the midterm on Mon 4 Jan marked "calculated from your start date".
 - [ ] **Step 4:** README: a "Study plan" subsection (rules in 4 lines; provenance labels). `npm test`, `npm run build`, Prettier, ESLint all clean.
 - [ ] **Step 5: Checkpoint** — suggested `feat: milestone 2 study plan with regenerated demo`.
