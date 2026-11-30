@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   aiUnavailableMessage,
   createServerGate,
+  markAiUnavailable,
   pingServer,
   quotaMessage,
 } from '../src/lib/serverWake.js';
@@ -86,4 +87,14 @@ test('aiUnavailableMessage: only while the reset time is still ahead', () => {
   assert.equal(aiUnavailableMessage(health, Date.parse(resetsAt) + 1000), null);
   assert.equal(aiUnavailableMessage({ ai: { available: true, resetsAt: null } }, 0), null);
   assert.equal(aiUnavailableMessage(null, 0), null);
+});
+
+test('markAiUnavailable: a quota refusal switches the page state at once, and it expires', () => {
+  const resetsAt = '2026-12-08T08:00:00.000Z';
+  const h = markAiUnavailable({ ok: true, ai: { available: true, resetsAt: null } }, resetsAt);
+  assert.deepEqual(h.ai, { available: false, resetsAt });
+  assert.equal(h.ok, true);
+  assert.ok(aiUnavailableMessage(h, Date.parse(resetsAt) - 1));
+  assert.equal(aiUnavailableMessage(h, Date.parse(resetsAt) + 1), null);
+  assert.deepEqual(markAiUnavailable(null, resetsAt).ai, { available: false, resetsAt });
 });

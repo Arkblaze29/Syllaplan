@@ -133,8 +133,10 @@ The live site is two free services: the web page on **Netlify** (static files) a
 3. Back in Render, set `ALLOWED_ORIGIN` to the final Netlify address (no trailing slash). Only
    that site may call the API.
 
-Check it: open `<render address>/api/health`. It should show `"keyConfigured":true` and
-`"limits":{"uploads":3,"quizzes":10}`.
+Check it: open `<render address>/api/health`. It should show `"keyConfigured":true`,
+`"limits":{"uploads":3,"quizzes":10}` and `"forwardedFor":3`. `forwardedFor` counts the proxies
+in front of the API; it must equal `TRUST_PROXY` (3 in `render.yaml`), or visitors are counted
+wrongly against the limits. If it differs, set `TRUST_PROXY` in Render to the number shown.
 
 **Demo-site limits.** With `ALLOWED_ORIGIN` set, the API allows each visitor (by IP address)
 **3 syllabus uploads and 10 quizzes a day**, so one visitor can't use up the shared free quota.

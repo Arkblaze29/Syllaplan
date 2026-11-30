@@ -12,7 +12,7 @@ import { usePersistentState } from './usePersistentState.js';
 import { useServer } from './useServer.js';
 import ServerBanner from './components/ServerBanner.jsx';
 import HowItWorks from './components/HowItWorks.jsx';
-import { aiUnavailableMessage, quotaMessage, WAKING_MESSAGE } from './lib/serverWake.js';
+import { aiUnavailableMessage, WAKING_MESSAGE } from './lib/serverWake.js';
 import { uploadStage } from './lib/uploadStages.js';
 
 const DEMO_NOTES_CREDIT =
@@ -32,8 +32,11 @@ export default function App() {
   /** A refusal from the demo site's quota: show it with the local reset time, update the page. */
   function errorText(err) {
     if (!err.resetsAt) return err.message;
+    // Shown through the page-wide "used up" state (it expires at the reset time), not as a
+    // one-off error that would linger after the reset.
+    server.markUnavailable(err.resetsAt);
     server.refresh();
-    return quotaMessage(err.resetsAt);
+    return null;
   }
 
   async function upload(file) {

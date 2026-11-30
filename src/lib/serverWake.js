@@ -79,3 +79,8 @@ export function aiUnavailableMessage(health, now = Date.now(), locale) {
   if (!ai || ai.available !== false || !ai.resetsAt) return null;
   return now < Date.parse(ai.resetsAt) ? quotaMessage(ai.resetsAt, locale) : null;
 }
+
+/** Health as it stands after a "quota used up" refusal (the page reacts without a new request). */
+export function markAiUnavailable(health, resetsAt) {
+  return { ...health, ai: { available: false, resetsAt } };
+}

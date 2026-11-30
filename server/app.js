@@ -36,6 +36,10 @@ export function createApp({ guard = null, allowedOrigins = [], trustProxy = fals
         'Access-Control-Max-Age': '600',
       });
       if (req.method === 'OPTIONS') return res.sendStatus(204);
+    } else if (origin && origins.length) {
+      // A page on another site: refuse before it can spend a visitor's daily allowance.
+      // (Requests with no Origin, like curl or health checks, are not browser pages.)
+      return res.status(403).json({ error: 'This site is not allowed to use this API.' });
     }
     next();
   });

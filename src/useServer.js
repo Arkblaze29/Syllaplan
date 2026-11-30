@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getHealth } from './api.js';
-import { createServerGate } from './lib/serverWake.js';
+import { createServerGate, markAiUnavailable } from './lib/serverWake.js';
 
 /**
  * Is the API awake? Pings `/api/health` on load (the free host may be asleep), and again before a
@@ -56,5 +56,10 @@ export function useServer() {
     return () => clearTimeout(timer);
   }, [resetsAt]);
 
-  return { state, health, ready, refresh };
+  /** A request was refused because the shared quota is used up: show it everywhere at once. */
+  const markUnavailable = useCallback((resetsAt) => {
+    setHealth((h) => markAiUnavailable(h, resetsAt));
+  }, []);
+
+  return { state, health, ready, refresh, markUnavailable };
 }

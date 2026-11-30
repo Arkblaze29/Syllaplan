@@ -85,3 +85,27 @@ test('CORS: an allowed origin configured with a trailing slash still matches', a
   const r = await fetch(`${base}/api/health`, { headers: { Origin: ORIGIN } });
   assert.equal(r.headers.get('access-control-allow-origin'), ORIGIN);
 });
+
+test('a request from another site is refused before it can spend a visitor’s allowance', async () => {
+  const base = await serve({
+    guard: createGuard({ quizzesPerDay: 1 }),
+    allowedOrigins: [ORIGIN],
+    trustProxy: 1,
+  });
+  const quiz = (headers) =>
+    fetch(`${base}/api/quiz`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain', 'X-Forwarded-For': '7.7.7.7', ...headers },
+      body: '{}',
+    });
+  const foreign = await quiz({ Origin: 'https://evil.example' });
+  assert.equal(foreign.status, 403);
+  assert.equal(foreign.headers.get('access-control-allow-origin'), null);
+  const mine = await quiz({ Origin: ORIGIN });
+  assert.notEqual(mine.status, 429); // the allowance is still there
+});
+
+test('requests with no Origin header (curl, health checks) still work', async () => {
+  const base = await serve({ guard: createGuard(), allowedOrigins: [ORIGIN] });
+  assert.equal((await fetch(`${base}/api/health`)).status, 200);
+});

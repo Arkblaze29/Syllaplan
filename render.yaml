@@ -12,6 +12,10 @@ services:
     envVars:
       - key: NODE_VERSION
         value: '24'
+      # Proxy hops in front of the app (measured on Render: 3). Must equal forwardedFor in
+      # /api/health, or visitors are counted wrongly against the daily limits.
+      - key: TRUST_PROXY
+        value: '3'
       - key: GEMINI_API_KEY
         sync: false
       - key: ALLOWED_ORIGIN # the Netlify address, e.g. https://syllaplan.netlify.app

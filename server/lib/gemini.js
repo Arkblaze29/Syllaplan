@@ -94,6 +94,7 @@ export async function generateJson({
   const deadline = Date.now() + deadlineMs;
   const remaining = () => deadline - Date.now();
   let lastErr;
+  const outOfQuota = new Set(); // models that said their daily quota is used up
 
   for (const [m, model] of models.entries()) {
     const reserve = m < models.length - 1 ? FALLBACK_RESERVE_MS : 0;
@@ -124,6 +125,7 @@ export async function generateJson({
         if (stop) throw stop;
         logFailure(model, i + 1, err);
         const status = statusOf(err);
+        if (isDailyQuota(err)) outOfQuota.add(model);
         if (isDailyQuota(err) || isTimeout(err)) break; // a stalled model: try the next one
         const retryable = status === 429 || status >= 500 || err instanceof SyntaxError;
         if (!retryable) break;
@@ -136,25 +138,34 @@ export async function generateJson({
     }
   }
 
+  throw finalError(lastErr, { models, outOfQuota });
+}
+
+/**
+ * The error to report once every attempt failed. "Daily quota used up" (which locks the demo
+ * site's AI until midnight Pacific) only when every model said so; one busy model means the
+ * problem may pass in a minute.
+ */
+export function finalError(lastErr, { models, outOfQuota }) {
   const status = statusOf(lastErr);
-  if (!lastErr || isTimeout(lastErr) || status === 504) {
-    throw new LlmError(
-      'The AI took too long to respond. It may be busy — please try again in a minute.',
-      504,
-    );
-  }
-  if (isDailyQuota(lastErr)) {
-    throw new LlmError(
+  if (models.length > 0 && models.every((m) => outOfQuota.has(m))) {
+    return new LlmError(
       'This app has used up its daily AI quota. Please try again tomorrow.',
       503,
       'daily-quota',
     );
   }
-  if (status === 429 || status === 503) {
-    throw new LlmError(
+  if (!lastErr || isTimeout(lastErr) || status === 504) {
+    return new LlmError(
+      'The AI took too long to respond. It may be busy — please try again in a minute.',
+      504,
+    );
+  }
+  if (status === 429 || status === 503 || outOfQuota.size > 0) {
+    return new LlmError(
       'The AI service is overloaded right now. Please try again in a minute.',
       503,
     );
   }
-  throw new LlmError('The AI service failed to respond. Please try again.', 502);
+  return new LlmError('The AI service failed to respond. Please try again.', 502);
 }
