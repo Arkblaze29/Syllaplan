@@ -29,6 +29,21 @@ if (saved) {
   console.log(JSON.stringify(outline, null, 2));
 }
 
+/** MATLAB chapter → the class day it is taught (from the demo syllabus's schedule). */
+const MATLAB_DAYS = {
+  1: '2026-12-22',
+  2: '2026-12-23',
+  3: '2026-12-24',
+  4: '2026-12-29',
+  5: '2027-01-02',
+  6: '2027-01-06',
+};
+/** The date a topic is planned on: its own verified date, else its verified session's. */
+const plannedDate = (t) =>
+  (t.taughtOnCheck === 'verified' && t.taughtOn) ||
+  outline.sessions.find((s) => s.label === t.session && s.dateSource === 'syllabus')?.date ||
+  null;
+
 if (file === 'demo/syllabus.pdf') {
   const find = (re) => outline.assessments.find((a) => re.test(a.name));
   const expect = [
@@ -47,13 +62,13 @@ if (file === 'demo/syllabus.pdf') {
       outline.topics.filter((t) => t.taughtOnCheck === 'verified').length >= 10,
     ],
     [
-      'MATLAB Ch 1–6 are dated topics',
-      [1, 2, 3, 4, 5, 6].every((n) =>
+      'MATLAB Ch 1–6 on their class days',
+      Object.entries(MATLAB_DAYS).every(([n, day]) =>
         outline.topics.some(
           (t) =>
             new RegExp(`matlab.*\\bch(apter|\\.)?\\s*${n}\\b`, 'i').test(
               `${t.track ?? ''} ${t.title} ${t.reference ?? ''}`,
-            ) && t.taughtOnCheck === 'verified',
+            ) && plannedDate(t) === day,
         ),
       ),
     ],
@@ -62,6 +77,11 @@ if (file === 'demo/syllabus.pdf') {
       'grading 30/30/20/10/10',
       JSON.stringify(outline.grading.map((g) => g.weight)) === '[30,30,20,10,10]',
     ],
+    [
+      'sessions dated & verified (13)',
+      outline.sessions.length === 13 && outline.sessions.every((s) => s.dateSource === 'syllabus'),
+    ],
+    ['topics carry session labels (≥ 15)', outline.topics.filter((t) => t.session).length >= 15],
   ];
   console.log('\n===== DEMO FACT CHECK =====');
   for (const [label, ok] of expect) console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`);

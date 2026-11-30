@@ -2,7 +2,7 @@
 
 Upload a syllabus PDF → get the course structure, a dated study plan, and practice quizzes.
 
-Built for SLAY HACKS 2026. _Work in progress: milestone 1 (upload + extraction) is done._
+Built for SLAY HACKS 2026. _Work in progress: milestones 1 (upload + extraction) and 2 (study plan) are done; quizzes are next._
 
 ## How it works
 
@@ -25,8 +25,21 @@ Built for SLAY HACKS 2026. _Work in progress: milestone 1 (upload + extraction) 
    The quotes are checked, the AI's reading of them is not, so the UI labels these as _possible_
    inconsistencies.
 5. **Review** — you edit the outline before anything is planned: dates, topics, subtopics,
-   coverage and grading. Undated assessments are listed separately and are not scheduled until
-   you give them a date.
+   coverage, grading and class-session dates. Undated assessments are listed separately and are
+   not scheduled until you give them a date. Session dates are verified from each row's heading,
+   and each topic/assessment is linked to the session row ("Day 4") it is listed under.
+6. **Plan** — a fixed set of rules in the browser (no AI, so it re-plans instantly as you edit)
+   turns the outline into a day-by-day plan that follows the class:
+   - study each topic on the day it is taught (at most 2 a day, or 1), from today or a chosen date;
+   - review 1 day before each quiz and 2 days before each midterm/final (finals are cumulative);
+   - preview the first topics in the week before class 1;
+   - anything without a usable date goes to a _Needs your input_ list instead of being guessed.
+
+   Every date in the plan says where it came from: **found in syllabus**, **set by you**, or
+   **calculated from your start date** — for syllabi that number their sessions ("Day 1 … Day 10")
+   without calendar dates, you enter the first class date and the class days (read from the
+   class time, e.g. "Mon-Fri"), and can move any session for a holiday. A date whose year the
+   syllabus never states is held back until you confirm it.
 
 The built-in **"Try the demo syllabus"** button shows a saved, reviewed extraction of
 `demo/syllabus.pdf` (a real course syllabus with the instructor's details redacted), so it is

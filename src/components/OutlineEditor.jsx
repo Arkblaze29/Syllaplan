@@ -1,4 +1,7 @@
+import { useMemo } from 'react';
 import { formatDate } from '../dates.js';
+import { effectiveDates } from '../lib/effective.js';
+import SessionCalendar from './SessionCalendar.jsx';
 
 const KINDS = ['quiz', 'midterm', 'final', 'assignment', 'homework', 'project', 'other'];
 const COURSE_FIELDS = [
@@ -13,7 +16,7 @@ const COURSE_FIELDS = [
 
 const newId = () => crypto.randomUUID();
 
-export default function OutlineEditor({ outline, onChange }) {
+export default function OutlineEditor({ outline, onChange, onBuildPlan }) {
   const set = (patch) => onChange({ ...outline, ...patch });
   const { course, topics, assessments, grading, sessions, notes } = outline;
 
@@ -21,8 +24,10 @@ export default function OutlineEditor({ outline, onChange }) {
     set({ [key]: outline[key].map((x) => (x.id === id ? { ...x, ...patch } : x)) });
   const removeIn = (key, id) => set({ [key]: outline[key].filter((x) => x.id !== id) });
 
-  const dated = assessments.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
-  const undated = assessments.filter((a) => !a.date);
+  const eff = useMemo(() => effectiveDates(outline), [outline]);
+  const effDate = (a) => eff.assessments.get(a.id)?.date;
+  const dated = assessments.filter(effDate).sort((a, b) => effDate(a).localeCompare(effDate(b)));
+  const undated = assessments.filter((a) => !effDate(a));
   const gradingTotal = grading.reduce((s, g) => s + (Number(g.weight) || 0), 0);
   const categories = grading.map((g) => g.component).filter(Boolean);
 
@@ -44,7 +49,12 @@ export default function OutlineEditor({ outline, onChange }) {
             </label>
           ))}
         </div>
-        <SessionsSummary sessions={sessions} />
+        <SessionCalendar
+          sessions={sessions}
+          meetingTime={course.meetingTime}
+          calc={outline.sessionCalc}
+          onChange={(next, sessionCalc) => set({ sessions: next, sessionCalc })}
+        />
       </div>
 
       {/* ---------- assessments ---------- */}
@@ -73,6 +83,7 @@ export default function OutlineEditor({ outline, onChange }) {
             <AssessmentRow
               key={a.id}
               a={a}
+              eff={eff.assessments.get(a.id)}
               categories={categories}
               onChange={(p) => updateIn('assessments', a.id, p)}
               onRemove={() => removeIn('assessments', a.id)}
@@ -83,13 +94,14 @@ export default function OutlineEditor({ outline, onChange }) {
         {undated.length > 0 && (
           <>
             <h4 className="group-title warn-text">
-              Undated · {undated.length} — not scheduled until you add a date
+              Not scheduled · {undated.length} — add or confirm a date to plan for it
             </h4>
             <ul className="rows">
               {undated.map((a) => (
                 <AssessmentRow
                   key={a.id}
                   a={a}
+                  eff={eff.assessments.get(a.id)}
                   categories={categories}
                   onChange={(p) => updateIn('assessments', a.id, p)}
                   onRemove={() => removeIn('assessments', a.id)}
@@ -123,6 +135,7 @@ export default function OutlineEditor({ outline, onChange }) {
             <TopicRow
               key={t.id}
               t={t}
+              eff={eff.topics.get(t.id)}
               n={i + 1}
               onChange={(p) => updateIn('topics', t.id, p)}
               onRemove={() => removeIn('topics', t.id)}
@@ -182,7 +195,7 @@ export default function OutlineEditor({ outline, onChange }) {
       </div>
 
       <div className="confirm-bar">
-        <button className="btn primary" disabled title="Study plan arrives in milestone 2">
+        <button className="btn primary" onClick={onBuildPlan}>
           Looks right — build my study plan
         </button>
       </div>
@@ -205,7 +218,7 @@ function YearNote({ item, onChange }) {
   );
 }
 
-function TopicRow({ t, n, onChange, onRemove, onUp, onDown }) {
+function TopicRow({ t, eff, n, onChange, onRemove, onUp, onDown }) {
   return (
     <li className="row topic">
       <span className="num">{n}</span>
@@ -264,6 +277,8 @@ function TopicRow({ t, n, onChange, onRemove, onUp, onDown }) {
               </span>
               <YearNote item={t} onChange={onChange} />
             </>
+          ) : eff?.via === 'session' ? (
+            <SessionDate item={t} eff={eff} prefix="Taught " />
           ) : (
             <span className="pill">No class date</span>
           )}
@@ -296,9 +311,9 @@ function TopicRow({ t, n, onChange, onRemove, onUp, onDown }) {
   );
 }
 
-function AssessmentRow({ a, categories, onChange, onRemove }) {
+function AssessmentRow({ a, eff, categories, onChange, onRemove }) {
   return (
-    <li className={`row assessment${a.date ? '' : ' undated'}`}>
+    <li className={`row assessment${eff?.date ? '' : ' undated'}`}>
       <div className="row-main">
         <div className="row-fields">
           <input
@@ -373,6 +388,8 @@ function AssessmentRow({ a, categories, onChange, onRemove }) {
               </span>
               <YearNote item={a} onChange={onChange} />
             </>
+          ) : eff?.via === 'session' ? (
+            <SessionDate item={a} eff={eff} prefix="" />
           ) : (
             <span className="pill warn">
               No date{a.dateText ? ` — syllabus says “${a.dateText}”` : ' in syllabus'}
@@ -443,26 +460,18 @@ function DoubleCheck({ issues, notes }) {
   );
 }
 
-function SessionsSummary({ sessions }) {
-  if (!sessions?.length) return null;
-  const dates = sessions.map((s) => s.date).filter(Boolean);
+/** A date that comes from the item's class session, not from its own line in the syllabus. */
+function SessionDate({ item, eff, prefix }) {
   return (
-    <details className="sessions">
-      <summary>
-        {sessions.length} class sessions
-        {dates.length > 0 && ` · ${formatDate(dates[0])} – ${formatDate(dates.at(-1))}`}
-      </summary>
-      <ul className="session-list">
-        {sessions.map((s, i) => (
-          <li key={i}>
-            <span>{s.label}</span> {s.date ? formatDate(s.date) : <em>no date</em>}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <span className={`pill ${eff.source === 'syllabus' ? 'ok' : ''}`}>
+      {prefix}
+      {formatDate(eff.date)} · {item.session}
+      {eff.source === 'calculated' && ' · calculated from your start date'}
+      {eff.source === 'syllabus' && ' · from the class schedule'}
+      {eff.source === 'user' && ' · session date set by you'}
+    </span>
   );
 }
-
 function move(arr, from, to) {
   const next = arr.slice();
   const [x] = next.splice(from, 1);

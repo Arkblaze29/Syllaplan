@@ -2,7 +2,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readPdf } from '../server/lib/pdf.js';
-import { verifyOutline, quoteInSource, normalize } from '../server/lib/extract.js';
+import {
+  verifyOutline,
+  quoteInSource,
+  normalize,
+  matchSessionLabel,
+} from '../server/lib/extract.js';
 import { verifyDate, dateContext } from '../server/lib/dates.js';
 import { assertPdf, assessTextQuality } from '../server/lib/pdf.js';
 import { verifyIssues } from '../server/lib/consistency.js';
@@ -427,6 +432,150 @@ test('review 2 finding 4: numeric dates (SG/KR/US) and weekdays', () => {
   assert.equal(vd('Quiz #1 on 1/4', '2026-01-04', 'Quiz #1', monthFirst), true);
   // Ranges are not dates.
   assert.equal(vd('Quiz #1 covers Chapters 1-2', '2026-01-02', 'Quiz #1'), false);
+});
+
+// ---- Milestone 2: sessions ----
+
+test('session dates are verified from their heading quote', () => {
+  const out = verifyOutline(
+    {
+      ...fakeModelOutput([]),
+      sessions: [
+        { label: 'Day 4', date: '2026-12-28', evidence: 'Day 4 (Mon, Dec 28)' },
+        { label: 'Day 5', date: '2026-12-30', evidence: 'Day 5 (Tue, Dec 29)' }, // wrong day
+        { label: 'Day 6', date: '2026-12-30', evidence: 'Day 6 (Wed, Dec 31)' }, // not in PDF
+      ],
+    },
+    text,
+  );
+  assert.deepEqual(
+    out.sessions.map((s) => [s.date, s.dateSource]),
+    [
+      ['2026-12-28', 'syllabus'],
+      [null, null],
+      [null, null],
+    ],
+  );
+});
+
+test('session labels are kept only when the evidence shows them', () => {
+  const labels = ['Day 1', 'Day 4', 'Day 10'];
+  const ev = 'Day 4 (Mon, Dec 28): Quiz #1.';
+  assert.equal(matchSessionLabel('Day 4', ev, true, labels), 'Day 4');
+  assert.equal(matchSessionLabel('day 4', ev, true, labels), 'Day 4'); // session's spelling
+  assert.equal(matchSessionLabel('Day 5', ev, true, labels), null); // not in quote
+  assert.equal(matchSessionLabel('Day 4', ev, false, labels), null); // quote not in PDF
+  assert.equal(matchSessionLabel('Day 1', 'Day 10 Final Q&A; Final exam', true, labels), null);
+  assert.equal(matchSessionLabel('Day 7', 'Day 7 Applications', true, labels), null); // no session
+});
+
+test('topics and assessments carry their verified session label', () => {
+  const out = verifyOutline(
+    {
+      ...fakeModelOutput([
+        {
+          name: 'Quiz #1',
+          kind: 'quiz',
+          date: '2026-12-28',
+          session: 'Day 4',
+          evidence: 'Day 4 (Mon, Dec 28): Quiz #1.',
+        },
+      ]),
+      sessions: [{ label: 'Day 4', date: '2026-12-28', evidence: 'Day 4 (Mon, Dec 28)' }],
+      topics: [
+        {
+          title: 'Vectors',
+          session: 'Day 4', // wrong: its quote is Day 1's row
+          taughtOn: '2026-12-22',
+          evidence: 'Day 1 (Tue, Dec 22): Course overview. Chapter 1. Vectors (1.1–1.3).',
+        },
+      ],
+    },
+    text,
+  );
+  assert.equal(out.assessments[0].session, 'Day 4');
+  assert.equal(out.topics[0].session, null);
+});
+
+test('a topic quote without its day label gets the session row it sits in', () => {
+  const sessions = [
+    { label: 'Day 1', date: '2026-12-22', evidence: 'Day 1 (Tue, Dec 22)' },
+    { label: 'Day 2', date: '2026-12-23', evidence: 'Day 2 (Wed, Dec 23)' },
+    { label: 'Day 5', date: '2026-12-29', evidence: 'Day 5 (Tue, Dec 29)' },
+  ];
+  const out = verifyOutline(
+    {
+      ...fakeModelOutput([]),
+      sessions,
+      topics: [
+        // The exact quotes Flash-Lite gave (no day label).
+        {
+          title: 'Vectors and Matrices',
+          track: 'MATLAB',
+          evidence: 'MATLAB Chapter 1: Vectors and Matrices.',
+        },
+        { title: 'Matrix Models', track: 'MATLAB', evidence: 'MATLAB Chapter 4: Matrix Models' },
+        // Not under any session row: the course description.
+        { title: 'Vectors', evidence: 'Quizzes may be given without notice.' },
+      ],
+    },
+    text,
+  );
+  assert.deepEqual(
+    out.topics.map((t) => t.session),
+    ['Day 1', 'Day 5', null],
+  );
+  // Never a date of its own: the date comes from the (verified) session.
+  assert.equal(out.topics[0].taughtOn, null);
+});
+
+// ---- Final review fixes ----
+
+const positional = (src, sessions, evidence) =>
+  verifyOutline({ ...fakeModelOutput([]), sessions, topics: [{ title: 'X', evidence }] }, src)
+    .topics[0].session;
+
+test('review fix 1: position fallback never borrows a neighbouring row', () => {
+  const sessions = [
+    { label: 'Day 1', date: '2026-12-22', evidence: 'Day 1 (Tue, Dec 22)' },
+    { label: 'Day 2', date: '2026-12-23', evidence: 'Day 2 (Wed, Dec 23)' },
+  ];
+  // A quote that starts with its own row label (session left null) must not fall to Day 1.
+  assert.equal(
+    positional(text, sessions, 'Day 2 (Wed, Dec 23): Chapter 2. Systems of Linear Equations'),
+    null,
+  );
+  // Column-major flattening: headings back to back, content after — ambiguous.
+  const cm =
+    'Day 1 (Tue, Dec 22) Day 2 (Wed, Dec 23) Day 3 (Thu, Dec 24) Chapter 1. Vectors Chapter 2. Systems';
+  const cmSessions = [
+    ...sessions,
+    { label: 'Day 3', date: '2026-12-24', evidence: 'Day 3 (Thu, Dec 24)' },
+  ];
+  assert.equal(positional(cm, cmSessions, 'Chapter 1. Vectors'), null);
+  // "Session 1" must not be found inside "Session 10".
+  const ten = 'Session 1 Intro text here. Session 10 Chapter 9. Numerical methods';
+  assert.equal(
+    positional(
+      ten,
+      [{ label: 'Session 1', evidence: 'Session 1' }],
+      'Chapter 9. Numerical methods',
+    ),
+    null,
+  );
+});
+
+test('review fix 2: a session date with no stated year carries yearAssumed', () => {
+  const src = 'Schedule. Week 3 (Tue, Sep 15): Limits and continuity.';
+  const out = verifyOutline(
+    {
+      ...fakeModelOutput([]),
+      sessions: [{ label: 'Week 3', date: '2026-09-15', evidence: 'Week 3 (Tue, Sep 15)' }],
+    },
+    src,
+  );
+  assert.equal(out.sessions[0].date, '2026-09-15');
+  assert.equal(out.sessions[0].yearAssumed, true);
 });
 
 test('non-PDF bytes are rejected', () => {

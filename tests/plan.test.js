@@ -1,0 +1,162 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildPlan } from '../src/lib/plan.js';
+import { effectiveDates } from '../src/lib/effective.js';
+import { calcSessionDates } from '../src/lib/sessions.js';
+import { weekday } from '../src/lib/isoDate.js';
+import { byName, calculusOutline, demoOutline } from './fixtures.js';
+
+const demo = await demoOutline();
+const items = (plan) => plan.days.flatMap((d) => d.items.map((i) => ({ ...i, date: d.date })));
+const ofKind = (plan, kind) => items(plan).filter((i) => i.kind === kind);
+const effTopics = effectiveDates(demo).topics;
+const topicDate = (id) => effTopics.get(id).date;
+const taughtBefore = (iso) =>
+  demo.topics.filter((t) => topicDate(t.id) && topicDate(t.id) < iso).map((t) => t.id);
+const quiz1 = byName(demo.assessments, 'Quiz #1');
+const final = byName(demo.assessments, 'Final Exam');
+
+test('Linear Algebra from 15 Dec: preview the first 5 topics on 17–21 Dec', () => {
+  const plan = buildPlan({ outline: demo, from: '2026-12-15' });
+  const preview = ofKind(plan, 'preview');
+  assert.deepEqual(
+    preview.map((i) => i.date),
+    ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21'],
+  );
+  assert.deepEqual(
+    preview.map((i) => i.topicId),
+    demo.topics.slice(0, 5).map((t) => t.id),
+  );
+  assert.equal(plan.summary.classStart, '2026-12-22');
+  assert.equal(plan.summary.previewStart, '2026-12-17');
+});
+
+test('one review day before a quiz, covering topics taught before it', () => {
+  const plan = buildPlan({ outline: demo, from: '2026-12-15' });
+  const reviews = ofKind(plan, 'review').filter((i) => i.assessmentId === quiz1.id);
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].date, '2026-12-27');
+  const expected = taughtBefore('2026-12-28');
+  assert.equal(expected.length, 6);
+  assert.deepEqual(reviews[0].topicIds, expected);
+  assert.equal(reviews[0].key, `review:${quiz1.id}:1`);
+});
+
+test('two review days before the final, cumulative (midterms are undated)', () => {
+  const plan = buildPlan({ outline: demo, from: '2026-12-15' });
+  const reviews = ofKind(plan, 'review').filter((i) => i.assessmentId === final.id);
+  assert.deepEqual(
+    reviews.map((r) => r.date),
+    ['2027-01-06', '2027-01-07'],
+  );
+  const expected = taughtBefore('2027-01-08');
+  for (const r of reviews) assert.deepEqual(r.topicIds, expected);
+});
+
+test('study: ≤ 2 topics a day, never before taught, nothing before "from"', () => {
+  const plan = buildPlan({ outline: demo, from: '2026-12-15' });
+  for (const d of plan.days) {
+    assert.ok(d.date >= '2026-12-15');
+    assert.ok(d.items.filter((i) => i.kind === 'study').length <= 2, d.date);
+  }
+  const study = ofKind(plan, 'study');
+  assert.equal(study.length, demo.topics.length);
+  for (const s of study) assert.ok(s.date >= topicDate(s.topicId));
+  // Assessment items on their own dates.
+  const quizDay = plan.days.find((d) => d.date === '2026-12-28');
+  assert.ok(quizDay.items.some((i) => i.kind === 'assessment' && i.assessmentId === quiz1.id));
+  // Item order within a day.
+  const order = ['assessment', 'review', 'study', 'preview'];
+  for (const d of plan.days) {
+    const ks = d.items.map((i) => order.indexOf(i.kind));
+    assert.deepEqual(
+      ks,
+      [...ks].sort((a, b) => a - b),
+    );
+  }
+});
+
+test('max 1 topic a day spreads study further', () => {
+  const two = ofKind(buildPlan({ outline: demo, from: '2026-12-15' }), 'study');
+  const one = ofKind(buildPlan({ outline: demo, from: '2026-12-15', maxPerDay: 1 }), 'study');
+  const perDay = Object.values(Object.groupBy(one, (i) => i.date)).map((x) => x.length);
+  assert.ok(perDay.every((n) => n === 1));
+  assert.ok(one.at(-1).date > two.at(-1).date);
+});
+
+test('undated midterms go to "needs your input" with what the syllabus says', () => {
+  const plan = buildPlan({ outline: demo, from: '2026-12-15' });
+  const needs = plan.needsInput.filter((n) => n.kind === 'assessment');
+  assert.deepEqual(
+    needs.map((n) => [n.name, n.reason, n.dateText]),
+    [
+      ['Midterm Exam 1', 'no-date', 'Week 1'],
+      ['Midterm Exam 2', 'no-date', 'Week 2'],
+    ],
+  );
+});
+
+test('a topic studied on/after its covering quiz carries a warning', () => {
+  const o = structuredClone(demo);
+  // Pile 10 topics onto 26 Dec: with 2 a day they spill to 28 Dec, Quiz #1's day.
+  for (const t of o.topics.slice(0, 10)) Object.assign(t, { taughtOn: '2026-12-26' });
+  const plan = buildPlan({ outline: o, from: '2026-12-15' });
+  const warned = ofKind(plan, 'study').filter((i) => i.warning);
+  assert.ok(warned.length >= 1);
+  assert.equal(warned[0].warning.after, quiz1.id);
+});
+
+test('"from" after the course started or ended', () => {
+  const late = buildPlan({ outline: demo, from: '2027-01-07' });
+  assert.ok(late.days.every((d) => d.date >= '2027-01-07'));
+  assert.ok(!items(late).some((i) => i.assessmentId === quiz1.id));
+  assert.ok(items(late).some((i) => i.kind === 'assessment' && i.assessmentId === final.id));
+  assert.equal(ofKind(late, 'preview').length, 0);
+  const after = buildPlan({ outline: demo, from: '2027-02-01' });
+  assert.deepEqual(after.days, []);
+});
+
+test('study days: weekends off, or no days at all', () => {
+  const weekdays = buildPlan({ outline: demo, from: '2026-12-15', studyDays: [1, 2, 3, 4, 5] });
+  for (const i of items(weekdays)) {
+    if (i.kind !== 'assessment')
+      assert.ok(![0, 6].includes(weekday(i.date)), `${i.kind} ${i.date}`);
+  }
+  const none = buildPlan({ outline: demo, from: '2026-12-15', studyDays: [] });
+  assert.ok(items(none).every((i) => i.kind === 'assessment'));
+  assert.ok(none.needsInput.some((n) => n.kind === 'study-days'));
+});
+
+test('review fix 5: typing one session date keeps asking for the start date', () => {
+  const o = calculusOutline();
+  o.sessions[0] = { label: 'Day 1', date: '2026-12-28', dateSource: 'user' };
+  const plan = buildPlan({ outline: o, from: '2026-12-15' });
+  assert.ok(plan.needsInput.some((n) => n.kind === 'start-date'));
+  assert.ok(!plan.needsInput.some((n) => n.kind === 'topic' && n.id === 't2'));
+});
+
+test('review fix 8: reviews and previews before calculated dates are marked calculated', () => {
+  const o = calculusOutline();
+  o.sessions = calcSessionDates(o.sessions, { start: '2026-12-28', classDays: [1, 2, 3, 4, 5] });
+  const plan = buildPlan({ outline: o, from: '2026-12-15' });
+  for (const i of items(plan).filter((x) => x.kind === 'review' || x.kind === 'preview')) {
+    assert.equal(i.source, 'calculated', `${i.kind} ${i.date}`);
+  }
+  assert.equal(plan.summary.classStartSource, 'calculated');
+  // On the Linear Algebra demo they come from the syllabus.
+  const la = buildPlan({ outline: demo, from: '2026-12-15' });
+  assert.ok(ofKind(la, 'review').every((i) => i.source === 'syllabus'));
+});
+
+test('dateless syllabus: asks for a start date, then plans from calculated dates', () => {
+  const o = calculusOutline();
+  const before = buildPlan({ outline: o, from: '2026-12-15' });
+  assert.deepEqual(before.days, []);
+  assert.ok(before.needsInput.some((n) => n.kind === 'start-date'));
+  o.sessions = calcSessionDates(o.sessions, { start: '2026-12-28', classDays: [1, 2, 3, 4, 5] });
+  const plan = buildPlan({ outline: o, from: '2026-12-15' });
+  const mid = items(plan).find((i) => i.kind === 'assessment' && i.assessmentId === 'mid');
+  assert.equal(mid.date, '2027-01-04');
+  assert.equal(mid.source, 'calculated');
+  assert.ok(!plan.needsInput.some((n) => n.kind === 'start-date'));
+});

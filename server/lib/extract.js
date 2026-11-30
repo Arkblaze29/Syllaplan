@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Type as T } from '@google/genai';
 import { generateJson } from './gemini.js';
 import { findIssues } from './consistency.js';
-import { normalize, quoteInSource } from './text.js';
+import { normalize, quoteInSource, quoteSpans } from './text.js';
 import { dateContext, parseIso, verifyDate } from './dates.js';
 
 export { normalize, quoteInSource };
@@ -45,8 +45,12 @@ export const OUTLINE_SCHEMA = {
       items: {
         type: T.OBJECT,
         properties: {
-          date: isoDate('Meeting date.'),
-          label: str('Short label, e.g. "Day 4" or "Week 3 Lecture".'),
+          date: isoDate('Meeting date, only if the syllabus states it for this session.'),
+          label: str('Short label as written, e.g. "Day 4" or "Week 3".'),
+          evidence: str(
+            'This session row\'s heading copied exactly, e.g. "Day 4 (Mon, Dec 28)" or "Day 4".',
+            true,
+          ),
         },
         required: ['label'],
       },
@@ -75,6 +79,10 @@ export const OUTLINE_SCHEMA = {
               'Key subtopics named in the syllabus, e.g. ["Kernel and range", "Composition and invertibility"]. Empty if none are named.',
           },
           taughtOn: isoDate('Date this topic is taught, only if the syllabus ties it to a date.'),
+          session: str(
+            'Label of the class-session row this topic is listed under, exactly as in sessions[].label (e.g. "Day 4"). Null if none.',
+            true,
+          ),
           evidence: str(
             'Short verbatim quote that names this topic. If taughtOn is set, start the quote at the day/date label it falls under, e.g. "Day 2 (Wed, Dec 23): Chapter 2. Systems of Linear Equations".',
           ),
@@ -99,6 +107,10 @@ export const OUTLINE_SCHEMA = {
           ),
           dateText: str(
             'How the syllabus states the timing, verbatim, e.g. "Mon, Dec 28" or "Week 1". Null if none.',
+            true,
+          ),
+          session: str(
+            'Label of the class-session row this item is held or due in, exactly as in sessions[].label (e.g. "Day 6"). Null if none.',
             true,
           ),
           weight: {
@@ -147,7 +159,8 @@ Rules:
 4b. Assessments must be complete: include every quiz and exam AND every deliverable with a due date or week that appears anywhere, including inside a schedule's assignments column (submissions, uploads, proofs of completion, named exercises). Routine per-chapter homework may be omitted.
 5. Report a grading component's weight in "grading". Only fill an assessment's own "weight" when that single item has its own percentage (e.g. a final exam that is 30% alone); for one of several quizzes sharing a 20% component, use null and set gradingCategory.
 6. When a topic is taught on a dated class day, set taughtOn to that day and make its evidence quote include the day label with the date.
-7. Do not include teaching-method percentages (lecture/practice split) in grading.`;
+7. Do not include teaching-method percentages (lecture/practice split) in grading.
+8. Set "session" on topics and assessments to the label of the class-session row they appear in (it must equal one of sessions[].label), and make their evidence quote include that label. Each session's evidence is its row heading copied exactly.`;
 
 export async function extractOutline(text, { signal } = {}) {
   const clipped = text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) : text;
@@ -227,9 +240,70 @@ const refIdentifier = (ref, track) => {
   return nums && track ? `${track} ${nums}` : nums;
 };
 
+/**
+ * The session an item is listed under, spelled as the session list spells it — only if
+ * its own verified evidence quote shows that label ("Day 1" never matches "Day 10").
+ */
+export function matchSessionLabel(label, evidence, evidenceFound, sessionLabels) {
+  if (!label || !evidence || !evidenceFound) return null;
+  const want = normalize(label);
+  const session = sessionLabels.find((l) => normalize(l) === want);
+  if (!session) return null;
+  const esc = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\p{L}\\d])${esc}(?!\\d)`, 'u').test(normalize(evidence))
+    ? session
+    : null;
+}
+
+/** A new row label: a session's scope ends at the next one. */
+const ROW_LABEL = /\b(?:day|week|session|lecture|class)\s+\d+/;
+/** How far below its session heading an item may sit (same as a heading date's reach). */
+const ROW_SCOPE = 250;
+
+/**
+ * The session row an item's quote sits in, found from positions in the PDF text: the
+ * nearest session heading before the quote, at most ROW_SCOPE characters before it, with
+ * no other row label in between. For quotes that leave out their day label.
+ */
+function sessionByPosition(evidence, sessions, normSource) {
+  // A quote with its own row label is matched by that label, never by position.
+  if (ROW_LABEL.test(normalize(evidence))) return null;
+  const at = quoteSpans(evidence ?? '', normSource)[0]?.start;
+  if (at == null) return null;
+  // Every heading occurrence that is a whole label ("Session 1" is not in "Session 10").
+  const headings = sessions
+    .flatMap((s) =>
+      (s.evidence ? quoteSpans(s.evidence, normSource) : []).map((h) => ({ ...h, label: s.label })),
+    )
+    .filter((h) => !/\d/.test(normSource[h.end] ?? ''))
+    .sort((a, b) => a.end - b.end);
+  const before = headings.filter((h) => h.end <= at);
+  const best = before.at(-1);
+  if (!best || at - best.end > ROW_SCOPE) return null;
+  if (ROW_LABEL.test(normSource.slice(best.end, at))) return null;
+  // Headings back to back (a column-flattened table): rows and content can't be paired.
+  const prev = before.at(-2);
+  if (prev && !/[\p{L}\d]/u.test(normSource.slice(prev.end, best.start))) return null;
+  return best.label;
+}
+
 export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
   const ctx = { normSource: normalize(sourceText), dates: dateContext(sourceText) };
   const notes = (raw.notes ?? []).map(String).filter(Boolean);
+
+  // A session's date counts only if its own heading quote, found in the PDF, gives it.
+  const sessions = (raw.sessions ?? []).map((s) => {
+    const label = clean(s.label) ?? '';
+    const chk = checkDated({ evidence: s.evidence, date: s.date, identifiers: [label] }, ctx);
+    return {
+      label,
+      date: chk.date,
+      dateSource: chk.date ? 'syllabus' : null,
+      ...(chk.yearAssumed && { yearAssumed: true }),
+      evidence: clean(s.evidence),
+    };
+  });
+  const sessionLabels = sessions.map((s) => s.label).filter(Boolean);
 
   const topics = (raw.topics ?? []).map((t) => {
     const chk = checkDated(
@@ -253,6 +327,9 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
         suggestedTaughtOn: chk.suggestedDate,
         taughtOnReason: chk.dateCheckReason,
       }),
+      session:
+        matchSessionLabel(clean(t.session), t.evidence, chk.evidenceFound, sessionLabels) ??
+        (chk.evidenceFound ? sessionByPosition(t.evidence, sessions, ctx.normSource) : null),
       evidence: clean(t.evidence),
       evidenceFound: chk.evidenceFound,
     };
@@ -266,6 +343,7 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
       kind: a.kind ?? 'other',
       date: chk.date,
       dateText: clean(a.dateText),
+      session: matchSessionLabel(clean(a.session), a.evidence, chk.evidenceFound, sessionLabels),
       weight: Number.isFinite(a.weight) ? a.weight : null,
       gradingCategory: clean(a.gradingCategory),
       coverage: clean(a.coverage),
@@ -283,11 +361,6 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
   const grading = (raw.grading ?? [])
     .filter((g) => Number.isFinite(g.weight) && g.weight > 0)
     .map((g) => ({ id: randomUUID(), component: clean(g.component) ?? '?', weight: g.weight }));
-
-  const sessions = (raw.sessions ?? []).map((s) => ({
-    date: parseIso(s.date) ? s.date : null,
-    label: clean(s.label) ?? '',
-  }));
 
   const course = Object.fromEntries(
     Object.entries(raw.course ?? {}).map(([k, v]) => [k, clean(v)]),
