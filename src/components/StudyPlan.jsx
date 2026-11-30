@@ -2,6 +2,9 @@ import { useMemo } from 'react';
 import { formatDate } from '../dates.js';
 import { buildPlan } from '../lib/plan.js';
 import { addDays, todayLocal, weekday } from '../lib/isoDate.js';
+import { quizScore } from '../lib/quizState.js';
+import { useQuiz } from '../quizContext.js';
+import { QuizButton, QuizSlot } from './Quiz.jsx';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const SOURCE = {
@@ -222,6 +225,9 @@ function PlanItem({ item, topics, assessments, done, onToggle }) {
     label = due ? <>Due · {exam.name}</> : <>{exam.name} today</>;
   }
   const warnExam = item.warning && assessments.get(item.warning.after);
+  const quizzes = useQuiz()?.quizzes ?? {};
+  const quiz = topic && quizzes[topic.id];
+  const score = quizScore(quiz);
 
   return (
     <li className={`plan-item ${item.kind}${done ? ' done' : ''}`}>
@@ -230,6 +236,18 @@ function PlanItem({ item, topics, assessments, done, onToggle }) {
         <span className="kind">{item.kind === 'assessment' ? '★' : ''}</span>
         <span className="what">{label}</span>
       </label>
+      {topic && <QuizButton topicId={topic.id} where={`plan:${item.key}`} />}
+      {item.kind === 'study' && quiz?.task && (
+        <span className="task-line">
+          <span className="pill ai">AI suggestion</span> {quiz.task}
+          {score.answered > 0 && (
+            <span className="hint">
+              {' '}
+              · quiz {score.correct}/{score.total}
+            </span>
+          )}
+        </span>
+      )}
       {why(item, exam) && <span className="source">{why(item, exam)}</span>}
       {warnExam && (
         <span className="source warn-text">
@@ -239,6 +257,7 @@ function PlanItem({ item, topics, assessments, done, onToggle }) {
             : 'your study days before it were full'}
         </span>
       )}
+      <QuizSlot topic={topic} where={`plan:${item.key}`} />
     </li>
   );
 }

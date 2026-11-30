@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { formatDate } from '../dates.js';
 import { effectiveDates } from '../lib/effective.js';
 import SessionCalendar from './SessionCalendar.jsx';
+import { QuizButton, QuizSlot } from './Quiz.jsx';
 
 const KINDS = ['quiz', 'midterm', 'final', 'assignment', 'homework', 'project', 'other'];
 const COURSE_FIELDS = [
@@ -302,8 +303,10 @@ function TopicRow({ t, eff, n, onChange, onRemove, onUp, onDown }) {
             </button>
           </p>
         )}
+        <QuizSlot topic={t} where="outline" />
       </div>
       <div className="row-actions">
+        <QuizButton topicId={t.id} where="outline" />
         <button className="icon" aria-label="Move up" disabled={!onUp} onClick={onUp}>
           ↑
         </button>

@@ -27,3 +27,19 @@ export function extractFromFile(file, signal) {
   form.append('file', file);
   return call('/api/extract', { body: form, signal });
 }
+
+/** Course notes PDFs → { files, pages, rejected }. Nothing is kept on the server. */
+export function uploadNotes(files, signal) {
+  const form = new FormData();
+  for (const f of files) form.append('files', f);
+  return call('/api/notes', { body: form, signal });
+}
+
+/** One practice quiz: { course, topic, excerpts } → { grounded, pages, task, questions, dropped }. */
+export function requestQuiz(body, signal) {
+  return call('/api/quiz', {
+    body: JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json' },
+    signal,
+  });
+}

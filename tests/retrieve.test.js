@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { WHOLE_NOTES_PAGES, pickPages } from '../src/lib/retrieve.js';
+
+const json = async (p) => JSON.parse(await readFile(new URL(p, import.meta.url), 'utf8'));
+const notes = await json('../demo/notes.json');
+const { outline } = await json('../demo/extraction.json');
+const topics = outline.topics;
+const withSub = (re) => topics.find((t) => (t.subtopics ?? []).some((s) => re.test(s)));
+const titled = (title) => topics.find((t) => t.title === title);
+const inOrder = (pages) => pages.every((p, i) => i === 0 || pages[i - 1].page < p.page);
+
+test('LU topic finds LU pages', () => {
+  const r = pickPages(withSub(/LU-Decomposition/), notes.pages);
+  assert.equal(r.covered, true);
+  assert.ok(r.pages.length >= 1 && r.pages.length <= 6);
+  assert.ok(inOrder(r.pages));
+  assert.ok(r.pages.some((p) => /LU factori[sz]ation/i.test(p.text)));
+});
+
+test('SVD topic finds singular value pages', () => {
+  const r = pickPages(titled('Singular Value Decomposition'), notes.pages);
+  assert.equal(r.covered, true);
+  assert.ok(r.pages.some((p) => /singular value/i.test(p.text)));
+});
+
+test('every maths demo topic is covered', () => {
+  for (const t of topics.filter((t) => !t.track)) {
+    assert.equal(pickPages(t, notes.pages).covered, true, t.title);
+  }
+});
+
+test('a track topic needs its track on the page', () => {
+  const matlab = topics.filter((t) => t.track === 'MATLAB');
+  assert.ok(matlab.length >= 6);
+  for (const t of matlab)
+    assert.deepEqual(pickPages(t, notes.pages), { pages: [], covered: false });
+});
+
+test('small notes go whole', () => {
+  const few = [1, 2, 3].map((page) => ({ file: 'n.pdf', page, text: `eigenvalues, page ${page}` }));
+  assert.ok(WHOLE_NOTES_PAGES === 30);
+  assert.deepEqual(pickPages({ title: 'Eigenvalues' }, few), { pages: few, covered: true });
+});
+
+test('pasted notes win', () => {
+  assert.deepEqual(pickPages(titled('Vectors'), notes.pages, { pasted: 'some text' }), {
+    pages: [{ file: 'Pasted notes', page: 1, text: 'some text' }],
+    covered: true,
+  });
+});
+
+test('nothing matches', () => {
+  assert.equal(pickPages({ title: 'Quantum chromodynamics' }, notes.pages).covered, false);
+});
+
+test('small notes on another topic do not cover it', () => {
+  // One 20-page handout on vectors must not be passed off as notes for SVD.
+  const handout = notes.pages.filter((p) => p.page >= 60 && p.page < 80);
+  assert.ok(pickPages({ title: 'Vectors' }, handout).covered);
+  assert.deepEqual(pickPages({ title: 'Singular Value Decomposition' }, handout), {
+    pages: [],
+    covered: false,
+  });
+});
+
+test('small but dense notes stay under the quiz request limit', () => {
+  // 30 pages × 7,500 chars = 225k, over the 200 KB request body: send the best pages only.
+  const dense = Array.from({ length: 30 }, (_, i) => ({
+    file: 'dense.pdf',
+    page: i + 1,
+    text: `Page ${i + 1}: eigenvalues and eigenvectors of a matrix. `.repeat(140).slice(0, 7500),
+  }));
+  const r = pickPages({ title: 'Eigenvalues' }, dense);
+  assert.equal(r.covered, true);
+  assert.ok(r.pages.reduce((n, p) => n + p.text.length, 0) <= 150_000);
+});

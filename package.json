@@ -13,7 +13,10 @@
     "test": "node --test \"tests/*.test.js\"",
     "check:pdf": "node scripts/check-pdf.js",
     "check:extract": "node --env-file-if-exists=.env scripts/check-extract.js",
+    "check:quiz": "node --env-file-if-exists=.env scripts/check-quiz.js",
     "demo:save": "node --env-file-if-exists=.env scripts/save-demo.js",
+    "demo:notes": "node scripts/save-demo-notes.js",
+    "demo:quizzes": "node --env-file-if-exists=.env scripts/save-demo-quizzes.js",
     "lint": "eslint .",
     "format": "prettier --write ."
   },

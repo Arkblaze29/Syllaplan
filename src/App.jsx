@@ -1,11 +1,17 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Upload from './components/Upload.jsx';
 import QualityBanner from './components/QualityBanner.jsx';
 import OutlineEditor from './components/OutlineEditor.jsx';
 import StudyPlan from './components/StudyPlan.jsx';
-import { extractFromFile } from './api.js';
+import NotesUpload from './components/NotesUpload.jsx';
+import { extractFromFile, uploadNotes } from './api.js';
+import { clearNotes, loadPages, removeFile, savePages } from './notesStore.js';
+import { QuizContext } from './quizContext.js';
+import { liveQuizzes } from './lib/quizState.js';
 import { usePersistentState } from './usePersistentState.js';
 
+const DEMO_NOTES_CREDIT =
+  'Demo notes: Ken Kuttler, A First Course in Linear Algebra (Lyryx), CC BY 4.0.';
 const PLAN_DEFAULTS = { shown: false, from: null, studyDays: [0, 1, 2, 3, 4, 5, 6], maxPerDay: 2 };
 
 export default function App() {
@@ -28,10 +34,19 @@ export default function App() {
     }
   }
 
-  // The built-in demo is a saved, reviewed extraction: instant, and no AI quota used.
+  // The built-in demo is a saved, reviewed extraction with openly licensed notes and
+  // pre-made quizzes: instant, and no AI quota used. Each file loads only when asked for.
   async function loadDemo() {
-    const { default: demo } = await import('../demo/extraction.json');
-    showResult(structuredClone(demo));
+    const [{ default: demo }, { default: notes }, { default: quizzes }] = await Promise.all([
+      import('../demo/extraction.json'),
+      import('../demo/notes.json'),
+      import('../demo/quizzes.json'),
+    ]);
+    showResult(structuredClone(demo), {
+      files: notes.files.map((f) => ({ ...f, credit: DEMO_NOTES_CREDIT })),
+      pages: notes.pages,
+      quizzes: structuredClone(quizzes),
+    });
     setStatus({ busy: false, error: null, label: '' });
   }
 
@@ -45,16 +60,118 @@ export default function App() {
     onSettings({ shown: true });
     requestAnimationFrame(() => planSection.current?.scrollIntoView({ behavior: 'smooth' }));
   }
+  // ---- Course notes (pages in IndexedDB, file list in localStorage) and saved quizzes.
+  const [notesFiles, setNotesFiles] = usePersistentState('syllaplan:notes:v1', []);
+  const [notesPages, setNotesPages] = useState([]);
+  const [quizzes, setQuizzes] = usePersistentState('syllaplan:quizzes:v1', {});
+  const [notesStatus, setNotesStatus] = useState({ busy: false, error: null, rejected: [] });
+  const notesInflight = useRef(null);
+  useEffect(() => {
+    loadPages()
+      .then(setNotesPages)
+      .catch(() => setNotesStatus((s) => ({ ...s, error: 'Saved notes could not be loaded.' })));
+  }, []);
+
+  async function addNotes(files) {
+    const ctrl = new AbortController();
+    notesInflight.current = ctrl;
+    setNotesStatus({ busy: true, error: null, rejected: [] });
+    try {
+      const out = await uploadNotes(files, ctrl.signal);
+      // A file uploaded again replaces its earlier copy.
+      const names = new Set(out.files.map((f) => f.name));
+      for (const name of names) await removeFile(name);
+      await savePages(out.pages);
+      setNotesPages((prev) => [...prev.filter((p) => !names.has(p.file)), ...out.pages]);
+      setNotesFiles((prev) => [...prev.filter((f) => !names.has(f.name)), ...out.files]);
+      setNotesStatus({ busy: false, error: null, rejected: out.rejected });
+    } catch (err) {
+      setNotesStatus({
+        busy: false,
+        error: ctrl.signal.aborted ? null : err.message,
+        rejected: [],
+      });
+    } finally {
+      notesInflight.current = null;
+    }
+  }
+  async function removeNotes(name) {
+    await removeFile(name);
+    setNotesPages((prev) => prev.filter((p) => p.file !== name));
+    setNotesFiles((prev) => prev.filter((f) => f.name !== name));
+  }
+  /** Notes and quizzes belong to one syllabus. */
+  // Quiz requests in flight, per topic: closing a panel, or opening the same topic from the
+  // plan and the outline, can't start a second request; the reply is saved either way.
+  const quizInflight = useRef(new Map());
+  const [making, setMaking] = useState({});
+  const markMaking = (topicId, on) =>
+    setMaking((m) => {
+      const next = { ...m };
+      if (on) next[topicId] = true;
+      else delete next[topicId];
+      return next;
+    });
+
+  async function resetNotes(next = { files: [], pages: [], quizzes: {} }) {
+    notesInflight.current?.abort();
+    for (const ctrl of quizInflight.current.values()) ctrl.abort();
+    quizInflight.current.clear();
+    setMaking({});
+    await clearNotes();
+    if (next.pages.length) await savePages(next.pages);
+    setNotesPages(next.pages);
+    setNotesFiles(next.files);
+    setQuizzes(next.quizzes);
+    setNotesStatus({ busy: false, error: null, rejected: [] });
+  }
+
+  const [openQuiz, setOpenQuiz] = useState(null);
+  const quizCtx = {
+    course: result?.outline?.course ?? null,
+    notesPages,
+    quizzes: liveQuizzes(quizzes, result?.outline?.topics),
+    // `entry` may be an updater (prev => next), so a late reply merges with what is saved now.
+    saveQuiz: (topicId, entry) =>
+      setQuizzes((q) => {
+        const next = { ...q };
+        const value = typeof entry === 'function' ? entry(q[topicId] ?? {}) : entry;
+        if (value) next[topicId] = value;
+        else delete next[topicId];
+        return next;
+      }),
+    making,
+    startQuiz: (topicId) => {
+      if (quizInflight.current.has(topicId)) return null;
+      const ctrl = new AbortController();
+      quizInflight.current.set(topicId, ctrl);
+      markMaking(topicId, true);
+      return ctrl;
+    },
+    endQuiz: (topicId, ctrl) => {
+      if (quizInflight.current.get(topicId) !== ctrl) return;
+      quizInflight.current.delete(topicId);
+      markMaking(topicId, false);
+    },
+    cancelQuiz: (topicId) => quizInflight.current.get(topicId)?.abort(),
+    open: openQuiz,
+    setOpen: setOpenQuiz,
+  };
+
   /** A new syllabus: its own outline UI state, and a plan that starts from scratch. */
-  function showResult(next) {
+  function showResult(next, notes) {
     setResult({ ...next, loadedAt: Date.now() });
     setPlan((p) => ({ ...p, shown: false, from: null }));
     setDone({});
+    resetNotes(notes);
+    setOpenQuiz(null);
   }
   function startOver() {
     setResult(null);
     setPlan(PLAN_DEFAULTS);
     setDone({});
+    resetNotes();
+    setOpenQuiz(null);
   }
 
   return (
@@ -78,77 +195,90 @@ export default function App() {
         )}
       </header>
 
-      <main>
-        <section className="section" aria-labelledby="s1">
-          <h2 id="s1">
-            <span className="step">1</span> Upload your syllabus
-          </h2>
-          <Upload
-            busy={status.busy}
-            busyLabel={status.label}
-            error={status.error}
-            file={result?.file}
-            onFile={upload}
-            onDemo={loadDemo}
-            onCancel={() => inflight.current?.abort()}
-          />
-          {result?.sample && (
-            <p className="alert info small">
-              <strong>Sample result.</strong> This is a saved AI extraction of the demo syllabus,
-              shown instantly so you don&rsquo;t have to wait. Upload your own PDF to see the AI
-              read it live.
-            </p>
-          )}
-          {result?.quality && <QualityBanner quality={result.quality} />}
-        </section>
-
-        {result?.outline && (
-          <section className="section" aria-labelledby="s2">
-            <h2 id="s2">
-              <span className="step">2</span> Check what we found
+      <QuizContext.Provider value={quizCtx}>
+        <main>
+          <section className="section" aria-labelledby="s1">
+            <h2 id="s1">
+              <span className="step">1</span> Upload your syllabus
             </h2>
-            <p className="lede">
-              AI read your syllabus and pulled out the course structure below. Fix anything it got
-              wrong before you build a plan — only dated items will be scheduled.
-            </p>
-            <OutlineEditor
-              key={result.loadedAt ?? 'saved'}
-              outline={result.outline}
-              onChange={setOutline}
-              onBuildPlan={buildPlan}
+            <Upload
+              busy={status.busy}
+              busyLabel={status.label}
+              error={status.error}
+              file={result?.file}
+              onFile={upload}
+              onDemo={loadDemo}
+              onCancel={() => inflight.current?.abort()}
             />
-          </section>
-        )}
-
-        {result?.outline && (
-          <section
-            className={`section${plan.shown ? '' : ' muted-section'}`}
-            aria-labelledby="s3"
-            ref={planSection}
-          >
-            <h2 id="s3">
-              <span className="step">3</span> Your study plan
-            </h2>
-            {plan.shown ? (
-              <>
-                <p className="lede">
-                  Study each topic on the day it&rsquo;s taught, review before every quiz and exam.
-                  Edit the outline above and the plan follows.
-                </p>
-                <StudyPlan
-                  outline={result.outline}
-                  settings={plan}
-                  onSettings={onSettings}
-                  done={done}
-                  onToggleDone={(key) => setDone((d) => ({ ...d, [key]: !d[key] }))}
-                />
-              </>
-            ) : (
-              <p className="lede">Check the outline above, then build your plan.</p>
+            {result?.sample && (
+              <p className="alert info small">
+                <strong>Sample result.</strong> This is a saved AI extraction of the demo syllabus,
+                shown instantly so you don&rsquo;t have to wait. Upload your own PDF to see the AI
+                read it live.
+              </p>
+            )}
+            {result?.quality && <QualityBanner quality={result.quality} />}
+            {result?.outline && (
+              <NotesUpload
+                files={notesFiles}
+                busy={notesStatus.busy}
+                error={notesStatus.error}
+                rejected={notesStatus.rejected}
+                onAdd={addNotes}
+                onRemove={removeNotes}
+                onCancel={() => notesInflight.current?.abort()}
+              />
             )}
           </section>
-        )}
-      </main>
+
+          {result?.outline && (
+            <section className="section" aria-labelledby="s2">
+              <h2 id="s2">
+                <span className="step">2</span> Check what we found
+              </h2>
+              <p className="lede">
+                AI read your syllabus and pulled out the course structure below. Fix anything it got
+                wrong before you build a plan — only dated items will be scheduled.
+              </p>
+              <OutlineEditor
+                key={result.loadedAt ?? 'saved'}
+                outline={result.outline}
+                onChange={setOutline}
+                onBuildPlan={buildPlan}
+              />
+            </section>
+          )}
+
+          {result?.outline && (
+            <section
+              className={`section${plan.shown ? '' : ' muted-section'}`}
+              aria-labelledby="s3"
+              ref={planSection}
+            >
+              <h2 id="s3">
+                <span className="step">3</span> Your study plan
+              </h2>
+              {plan.shown ? (
+                <>
+                  <p className="lede">
+                    Study each topic on the day it&rsquo;s taught, review before every quiz and
+                    exam. Edit the outline above and the plan follows.
+                  </p>
+                  <StudyPlan
+                    outline={result.outline}
+                    settings={plan}
+                    onSettings={onSettings}
+                    done={done}
+                    onToggleDone={(key) => setDone((d) => ({ ...d, [key]: !d[key] }))}
+                  />
+                </>
+              ) : (
+                <p className="lede">Check the outline above, then build your plan.</p>
+              )}
+            </section>
+          )}
+        </main>
+      </QuizContext.Provider>
 
       <footer className="footer">
         Your syllabus is processed by Google Gemini to extract its structure and is not stored on

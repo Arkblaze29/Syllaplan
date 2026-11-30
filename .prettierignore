@@ -2,3 +2,6 @@ dist
 node_modules
 package-lock.json
 *.md
+# Generated demo data (npm run demo:notes / demo:quizzes)
+demo/notes.json
+demo/quizzes.json

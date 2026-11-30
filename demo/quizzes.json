@@ -1,0 +1,1584 @@
+{
+ "94d7a549-6256-44b6-a2f7-fca2bd6d2b58": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 163
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 164
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 213
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 216
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 245
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 280
+   }
+  ],
+  "task": "Review vector addition geometry and linear independence definitions, then test yourself on span concepts.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What is the geometric representation of the sum of two vectors ~u and ~v when placed tail-to-tip?",
+    "choices": [
+     "The directed diagonal of the parallelogram determined by ~u and ~v",
+     "The vector drawn from the tail of ~u to the point of ~v",
+     "A vector perpendicular to both ~u and ~v",
+     "The vector connecting the tips of ~u and ~v"
+    ],
+    "answerIndex": 1,
+    "answer": "The vector drawn from the tail of ~u to the point of ~v",
+    "explanation": "By definition, sliding ~v so that its tail is on the point of ~u and drawing an arrow from the tail of ~u to the point of ~v represents the vector sum ~u + ~v.",
+    "quote": "This vector is ~u +~v.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 163
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "When is a set of non-zero vectors in Rn said to be linearly dependent?",
+    "choices": [
+     "Whenever all coefficients in a linear combination yielding the zero vector are zero",
+     "If a linear combination of these vectors without all coefficients being zero does yield the zero vector",
+     "If every vector in the set is orthogonal to the others",
+     "If their span covers the entire space Rn"
+    ],
+    "answerIndex": 1,
+    "answer": "If a linear combination of these vectors without all coefficients being zero does yield the zero vector",
+    "explanation": "Linear dependence means there is a non-trivial linear combination (not all coefficients zero) that results in the zero vector.",
+    "quote": "A set of non-zero vectors {~u1, · · · ,~uk} in Rn is said to be linearly dependent if a linear combination of these vectors without all coefficients being zero does yield the zero vector.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 216
+    }
+   },
+   {
+    "type": "short",
+    "question": "What is the term for the collection of all linear combinations of a set of vectors {~u1, ..., ~uk} in Rn?",
+    "answer": "The span of these vectors",
+    "explanation": "The span is defined as the set of all possible linear combinations of a given set of vectors.",
+    "quote": "The collection of all linear combinations of a set of vectors {~u1, · · · ,~uk} in Rn is known as the span of these vectors and is written as span{~u1, · · · ,~uk}.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 213
+    }
+   },
+   {
+    "type": "short",
+    "question": "What vector is the only one orthogonal to every vector of a spanning set of Rn?",
+    "answer": "The zero vector",
+    "explanation": "Because any vector in the space can be written as a linear combination of the spanning set, an orthogonal vector to all of them must have a norm of zero, meaning it is the zero vector.",
+    "quote": "In conclusion, the only vector orthogonal to every vector of a spanning set of Rn is the zero vector.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 245
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "What does a set of vectors being linearly independent imply about any linear combination of them that yields the zero vector?",
+    "choices": [
+     "At least one coefficient must be non-zero",
+     "All coefficients must be equal to one",
+     "It follows that each ai = 0",
+     "The vectors must be orthogonal"
+    ],
+    "answerIndex": 2,
+    "answer": "It follows that each ai = 0",
+    "explanation": "Linear independence requires that the only linear combination yielding the zero vector uses strictly all zero coefficients.",
+    "quote": "it follows that each ai = 0",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 216
+    }
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:27:46.606Z",
+  "answers": {}
+ },
+ "8c31c906-861f-4ba2-8e8a-cfe07e68d822": {
+  "grounded": false,
+  "pages": [],
+  "task": "Practice defining row and column vectors in MATLAB and compute their inner product.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "In MATLAB, which command correctly creates a row vector containing the numbers 1, 2, and 3?",
+    "choices": [
+     "v = [1, 2, 3]",
+     "v = (1, 2, 3)",
+     "v = {1; 2; 3}",
+     "v = 1:2:3"
+    ],
+    "answerIndex": 0,
+    "answer": "v = [1, 2, 3]",
+    "explanation": "Square brackets are used in MATLAB to construct vectors and matrices, with elements separated by commas or spaces.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "If A is a 3 by 3 matrix in MATLAB, what does the expression A(2, :) return?",
+    "choices": [
+     "The second column of A",
+     "The second row of A",
+     "The element in row 2, column 2",
+     "The entire matrix A squared"
+    ],
+    "answerIndex": 1,
+    "answer": "The second row of A",
+    "explanation": "The colon operator in an index position represents all elements along that dimension, so A(2, :) selects the entire second row.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "What MATLAB operator is used for matrix multiplication between two compatible matrices A and B?",
+    "answer": "*",
+    "explanation": "The standard asterisk (*) operator performs matrix multiplication, whereas the dot-asterisk (.*) operator performs element-wise multiplication.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "If vector x is a column vector of length 4, what is the command to compute its transpose, turning it into a row vector?",
+    "answer": "x'",
+    "explanation": "The single quote operator (') in MATLAB computes the complex conjugate transpose of a matrix or vector.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "Which MATLAB function generates an identity matrix of size 4 by 4?",
+    "choices": [
+     "ones(4)",
+     "zeros(4)",
+     "eye(4)",
+     "diag(4)"
+    ],
+    "answerIndex": 2,
+    "answer": "eye(4)",
+    "explanation": "The eye function is the standard MATLAB command for creating identity matrices.",
+    "quote": null,
+    "source": null
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:27:48.879Z",
+  "answers": {}
+ },
+ "54bacafb-adbb-4f08-a184-04ce672d64af": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 17
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 23
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 90
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 96
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 161
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 322
+   }
+  ],
+  "task": "Review the definition of a homogeneous system and practice writing augmented matrices for linear systems.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What is a system of linear equations called if each equation in the system equals 0?",
+    "choices": [
+     "Inconsistent system",
+     "Homogeneous system",
+     "Consistent system",
+     "Nonlinear system"
+    ],
+    "answerIndex": 1,
+    "answer": "Homogeneous system",
+    "explanation": "A homogeneous system is defined specifically as a system of equations where each equation in the system is equal to 0.",
+    "quote": "A system of equations is called homogeneous if each equation in the system is equal to 0",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 23
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "When is a system of linear equations described as consistent?",
+    "choices": [
+     "When there exists at least one solution",
+     "When every equation equals zero",
+     "When there is no solution",
+     "When the matrix of coefficients is invertible"
+    ],
+    "answerIndex": 0,
+    "answer": "When there exists at least one solution",
+    "explanation": "Consistency in a system of linear equations requires the existence of at least one solution.",
+    "quote": "A system of linear equations is called consistent if there exists at least one solution.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 23
+    }
+   },
+   {
+    "type": "short",
+    "question": "What term is used in the text to describe the real numbers that serve as coefficients (such as a_ij) and constants (such as b_j) in a linear system?",
+    "answer": "Scalars",
+    "explanation": "The text explicitly notes that these numbers can be called scalars, meaning real numbers.",
+    "quote": "We can also call these numbers scalars .",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 23
+    }
+   },
+   {
+    "type": "short",
+    "question": "According to Proposition 2.44, if A is an invertible matrix, how many solutions does the system of equations AX = B have no matter B?",
+    "answer": "A unique solution",
+    "explanation": "An invertible coefficient matrix ensures that AX = B has a unique solution given by X = A^(-1)B.",
+    "quote": "Suppose that A is an invertible matrix. Then the system of equations AX = B has a unique solution no matter B",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 96
+    }
+   },
+   {
+    "type": "short",
+    "question": "What algebraic operation is forbidden in a linear equation, as seen in examples like y = x^2?",
+    "answer": "Variables multiplied by variables, trigonometric functions, or squaring/nonlinear operations on variables",
+    "explanation": "Linear equations only allow variables multiplied by numbers and added or subtracted; operations like squares or cosines are nonlinear.",
+    "quote": "while these expressions, although equations, are not linear: y = x2, 3x + 2xy = 12, cos(2x + 3y) = 0.123.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 17
+    }
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:27:51.744Z",
+  "answers": {}
+ },
+ "c1802c12-edb5-4d24-b08f-a1c476f65d77": {
+  "grounded": false,
+  "pages": [],
+  "task": "Practice defining row and column vectors in MATLAB and compute their inner product.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "How do you define a row vector x containing the elements 1, 2, and 3 in MATLAB?",
+    "choices": [
+     "x = [1, 2, 3];",
+     "x = (1, 2, 3);",
+     "x = {1; 2; 3};",
+     "x = 1:2:3;"
+    ],
+    "answerIndex": 0,
+    "answer": "x = [1, 2, 3];",
+    "explanation": "Square brackets are used in MATLAB to construct vectors and matrices, with elements separated by commas or spaces.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "Which MATLAB operator is used for matrix multiplication rather than element-by-element multiplication?",
+    "choices": [
+     ".*",
+     "*",
+     "**",
+     "x"
+    ],
+    "answerIndex": 1,
+    "answer": "*",
+    "explanation": "The asterisk (*) represents standard linear algebra matrix multiplication, whereas the dot-asterisk (.*) performs element-by-element multiplication.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "What MATLAB command returns the transpose of a complex matrix A while also taking the complex conjugate?",
+    "answer": "A'",
+    "explanation": "The single quote operator (') in MATLAB computes the conjugate transpose of a matrix.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "If A is a 4 by 3 matrix in MATLAB, what does the expression size(A, 1) return?",
+    "answer": "4",
+    "explanation": "The second argument specifies the dimension, so size(A, 1) returns the number of rows, which is 4.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "What does the MATLAB command zeros(2, 3) produce?",
+    "choices": [
+     "A 3 by 2 matrix of zeros",
+     "A 2 by 3 matrix of zeros",
+     "A 2 by 2 identity matrix",
+     "A scalar value of zero"
+    ],
+    "answerIndex": 1,
+    "answer": "A 2 by 3 matrix of zeros",
+    "explanation": "The zeros function takes the number of rows first and the number of columns second.",
+    "quote": null,
+    "source": null
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:27:53.882Z",
+  "answers": {}
+ },
+ "92779797-70be-47f2-8f9c-910aa24a5609": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 7
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 65
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 66
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 76
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 81
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 297
+   }
+  ],
+  "task": "Review matrix addition rules and practice multiplying two conformable matrices.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What condition is required for two matrices A and B to be equal?",
+    "choices": [
+     "They must have the same size and identical corresponding entries.",
+     "They must be square matrices of any dimension.",
+     "Their determinants must be equal.",
+     "Their traces must be identical."
+    ],
+    "answerIndex": 0,
+    "answer": "They must have the same size and identical corresponding entries.",
+    "explanation": "Two matrices are equal exactly when they are the same size and the corresponding entries are identical.",
+    "quote": "two matrices are equal exactly when they are the same size and the corresponding entries are identical.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 65
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "Why is matrix addition impossible between a 3 x 2 matrix and a 2 x 3 matrix?",
+    "choices": [
+     "Because scalar multiplication must be applied first.",
+     "Because one matrix has real entries and the other has complex entries.",
+     "Because both matrices in the sum need have the same size.",
+     "Because matrix addition is not commutative."
+    ],
+    "answerIndex": 2,
+    "answer": "Because both matrices in the sum need have the same size.",
+    "explanation": "When adding matrices, both matrices in the sum need to have the same size.",
+    "quote": "When adding matrices, both matrices in the sum need have the same size.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 65
+    }
+   },
+   {
+    "type": "short",
+    "question": "Can you assume that the product BA is defined whenever the product AB is defined? Explain.",
+    "answer": "No, you cannot assume that BA is defined just because AB is defined.",
+    "explanation": "Matrix dimensions must match appropriately for multiplication; one product may be conformable while the reverse order is not.",
+    "quote": "While the product AB may be be defined, we cannot assume that the product BA will also be defined.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 76
+    }
+   },
+   {
+    "type": "short",
+    "question": "What is the major difference between the algebra of numbers and the algebra of matrices regarding multiplication?",
+    "answer": "Multiplication of numbers is commutative, but multiplication of matrices is not.",
+    "explanation": "Even when both AB and B are defined, AB does not necessarily equal BA.",
+    "quote": "Multiplication of numbers is commutative. Multiplication of matrices is not.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 81
+    }
+   }
+  ],
+  "dropped": 1,
+  "createdAt": "2026-11-30T15:27:56.721Z",
+  "answers": {}
+ },
+ "b683e2ba-a5d6-4514-8983-ec796e002c3f": {
+  "grounded": false,
+  "pages": [],
+  "task": "Solve three random systems of linear equations using backslash in MATLAB and check residuals.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "Which MATLAB operator is used to solve a linear system Ax = b in the least squares sense when A is overdetermined?",
+    "choices": [
+     "slash operator",
+     "backslash operator",
+     "colon operator",
+     "transpose operator"
+    ],
+    "answerIndex": 1,
+    "answer": "backslash operator",
+    "explanation": "The backslash operator computes the least-squares solution when the system has more equations than unknowns.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "What happens when you use the backslash operator to solve a square linear system Ax = b where A is singular?",
+    "choices": [
+     "MATLAB returns an error.",
+     "MATLAB computes the exact unique solution.",
+     "MATLAB issues a warning and returns a least squares solution.",
+     "MATLAB automatically inverts the matrix using inv(A)."
+    ],
+    "answerIndex": 2,
+    "answer": "MATLAB issues a warning and returns a least squares solution.",
+    "explanation": "For rank-deficient or singular matrices, backslash gives a warning and computes a basic solution or least squares solution depending on rank.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "Write the MATLAB command to solve the linear system represented by matrix A and vector b.",
+    "answer": "x = A \\ b;",
+    "explanation": "The backslash operator is the standard and numerically stable way to solve linear systems in MATLAB.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "Why is computing x = inv(A)*b generally discouraged in MATLAB compared to using x = A\\b?",
+    "answer": "It is slower and numerically less stable than using the backslash operator.",
+    "explanation": "Explicitly inverting a matrix introduces unnecessary rounding errors and requires more computational steps.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "If A is a square n-by-n matrix and b is a column vector of length n, what are the dimensions of the solution vector x returned by x = A\\b?",
+    "choices": [
+     "1-by-n",
+     "n-by-1",
+     "n-by-n",
+     "1-by-1"
+    ],
+    "answerIndex": 1,
+    "answer": "n-by-1",
+    "explanation": "Since b has length n and A has n rows, the solution x must have n entries to match the dimensions.",
+    "quote": null,
+    "source": null
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:27:59.017Z",
+  "answers": {}
+ },
+ "fa833935-98a9-4849-8473-8913ece36b58": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 17
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 21
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 213
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 218
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 229
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 506
+   }
+  ],
+  "task": "Test your ability to determine linear independence by checking the columns of a matrix.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What is a trivial linear combination according to the notes?",
+    "choices": [
+     "One in which all scalars equal zero.",
+     "One in which not all scalars equal zero.",
+     "One that equals the zero vector.",
+     "One containing only one vector."
+    ],
+    "answerIndex": 0,
+    "answer": "One in which all scalars equal zero.",
+    "explanation": "A trivial linear combination is explicitly defined as one in which all scalars equal zero.",
+    "quote": "Similarly, a trivial linear combination is one in which all scalars equal zero.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 218
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "How can you determine if a set of vectors is linearly independent using reduced row-echelon form?",
+    "choices": [
+     "If the reduced row-echelon form is the zero matrix.",
+     "If each column has a leading one.",
+     "If there are any free variables present.",
+     "If the number of rows equals the number of columns."
+    ],
+    "answerIndex": 1,
+    "answer": "If each column has a leading one.",
+    "explanation": "The notes state that if each column has a leading one, then the vectors are linearly independent.",
+    "quote": "If each column has a leading one, then it follows that the vectors are linearly independent.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 218
+    }
+   },
+   {
+    "type": "short",
+    "question": "Define the span of a set of vectors {u1, ..., uk} in Rn.",
+    "answer": "The collection of all linear combinations of a set of vectors {u1, ..., uk} in Rn.",
+    "explanation": "This is the exact definition given for the span of a set of vectors.",
+    "quote": "The collection of all linear combinations of a set of vectors {~u1, · · · ,~uk} in Rn is known as the span of these vectors and is written as span{~u1, · · · ,~uk}.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 213
+    }
+   },
+   {
+    "type": "short",
+    "question": "State the condition for a set of vectors to be linearly independent in terms of linear combinations.",
+    "answer": "There is no nontrivial linear combination which equals the zero vector.",
+    "explanation": "A set is linearly independent if and only if the only linear combination yielding the zero vector is the trivial one.",
+    "quote": "The set of vectors, {~u1, · · · ,~uk} is linearly independent if and only if there is no nontrivial linear combination which equals the zero vector.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 218
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "What does a one to one linear transformation preserve?",
+    "choices": [
+     "Matrix dimensions",
+     "Linear independence",
+     "The zero vector only",
+     "The determinant"
+    ],
+    "answerIndex": 1,
+    "answer": "Linear independence",
+    "explanation": "Theorem 9.64 demonstrates that a one to one transformation preserves linear independence.",
+    "quote": "The following theorem demonstrates that a one to one transformation preserves linear independence.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 506
+    }
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:28:01.860Z",
+  "answers": {}
+ },
+ "571f9929-6c5f-4d5b-a261-3ea56f2b1c8e": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 112
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 113
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 114
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 119
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 418
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 420
+   }
+  ],
+  "task": "Practice finding LU factorizations using the multiplier method and verify the results by matrix multiplication.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "Which matrices have an LU factorization according to the text?",
+    "choices": [
+     "Those whose row-echelon form can be achieved without switching rows",
+     "Only square diagonal matrices",
+     "Any arbitrary matrix with real entries",
+     "Matrices whose row-echelon form requires row interchanges"
+    ],
+    "answerIndex": 0,
+    "answer": "Those whose row-echelon form can be achieved without switching rows",
+    "explanation": "The text states that matrices which have an LU factorization are those whose row-echelon form can be achieved without switching rows.",
+    "quote": "Which matrices have an LU factorization? It turns out it is those whose row-echelon form can be achieved without switching rows.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 113
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "What is the inverse of a lower triangular matrix with ones down the main diagonal, specifically when all entries are zero except for the left column and main diagonal?",
+    "choices": [
+     "It is obtained by multiplying every entry in the matrix by 2.",
+     "It is obtained by simply multiplying each entry below the main diagonal in L with -1.",
+     "It is equal to its own transpose.",
+     "It does not exist."
+    ],
+    "answerIndex": 1,
+    "answer": "It is obtained by simply multiplying each entry below the main diagonal in L with -1.",
+    "explanation": "Lemma 2.74 explicitly shows that multiplying each entry below the main diagonal by -1 gives the inverse for this special form.",
+    "quote": "In the special case of L given in 2.11 or the single nonzero column is in another position, multiplication by −1 as described in the lemma clearly results in L−1.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 119
+    }
+   },
+   {
+    "type": "short",
+    "question": "Approximately how many operations does it take to obtain an LU factorization compared to finding the reduced row echelon form?",
+    "answer": "It takes about half as many operations to obtain an LU factorization as it does to find the reduced row echelon form.",
+    "explanation": "The text notes that obtaining an LU factorization requires roughly half the operations needed for the reduced row echelon form.",
+    "quote": "It turns out that it takes about half as many operations to obtain an LU factorization as it does to find the reduced row echelon form.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 112
+    }
+   },
+   {
+    "type": "short",
+    "question": "What makes solving the system UX = Y easy when U is an upper triangular matrix?",
+    "answer": "It is easy to solve by back substitution.",
+    "explanation": "Example 2.66 involved showing that upper triangular systems can be solved easily via back substitution.",
+    "quote": "Example 2.66 involved showing that if U is an upper triangular matrix, then the system UX = Y is easy to solve by back substitution.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 112
+    }
+   }
+  ],
+  "dropped": 1,
+  "createdAt": "2026-11-30T15:28:04.866Z",
+  "answers": {}
+ },
+ "2831e717-f816-4132-9914-ec99eb115c0f": {
+  "grounded": false,
+  "pages": [],
+  "task": "Write out the Leontief input-output equation and solve a small exchange model by hand.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "In a linear economic model described by the difference equation x_{k+1} = Ax_k, what does the matrix A typically represent?",
+    "choices": [
+     "The consumption matrix",
+     "The migration or transition matrix",
+     "The identity matrix",
+     "The inverse demand matrix"
+    ],
+    "answerIndex": 1,
+    "answer": "The migration or transition matrix",
+    "explanation": "In matrix models of population or market movement, the vector x_k represents the state at step k, and the matrix A describes the transition probabilities or proportions moving between states.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "What is the primary purpose of the Leontief input-output closed model in economics?",
+    "choices": [
+     "To maximize profits for a single monopolistic firm",
+     "To determine how different sectors of an economy interact to satisfy consumer demand",
+     "To compute eigenvalues of stochastic matrices",
+     "To find the shortest path in a resource network"
+    ],
+    "answerIndex": 1,
+    "answer": "To determine how different sectors of an economy interact to satisfy consumer demand",
+    "explanation": "The Leontief input-output model analyzes the interdependence among various industrial sectors to meet total demand using the equation x = Cx + d.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "Write the general matrix equation for the Leontief input-output model relating total production x, consumption matrix C, and final demand d.",
+    "answer": "x = Cx + d",
+    "explanation": "Total production x equals the intermediate demand Cx consumed by the sectors plus the final consumer demand d.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "If a migration matrix A has columns that sum to 1 and all non-negative entries, what special name is given to A?",
+    "answer": "A stochastic matrix (or probability matrix)",
+    "explanation": "A matrix whose columns are probability vectors (non-negative entries summing to 1) is called a stochastic matrix, commonly used in Markov chains and migration models.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "Given the Leontief equation x = Cx + d, how is the production vector x explicitly solved in terms of C and d?",
+    "choices": [
+     "x = C^{-1}d",
+     "x = (I - C)d",
+     "x = (I - C)^{-1}d",
+     "x = d(I - C)^{-1}"
+    ],
+    "answerIndex": 2,
+    "answer": "x = (I - C)^{-1}d",
+    "explanation": "Rearranging x - Cx = d gives (I - C)x = d, so multiplying by the inverse yields x = (I - C)^{-1}d.",
+    "quote": null,
+    "source": null
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:28:07.307Z",
+  "answers": {}
+ },
+ "b9c0d42e-f0bb-41f2-9e1b-8ec372d98b89": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 123
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 124
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 127
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 128
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 134
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 135
+   }
+  ],
+  "task": "Practice computing 2x2 and 3x3 determinants and review properties of products and transposes.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What is the determinant of a 1 x 1 matrix A = [a]?",
+    "choices": [
+     "0",
+     "1",
+     "a",
+     "-a"
+    ],
+    "answerIndex": 2,
+    "answer": "a",
+    "explanation": "By Definition 3.1, the determinant of a one by one matrix [a] is simply a.",
+    "quote": "Definition 3.1: Determinant of a One By One Matrix",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 123
+    }
+   },
+   {
+    "type": "short",
+    "question": "Compute the determinant of the 2 x 2 matrix [[2, 4], [-1, 6]].",
+    "answer": "16",
+    "explanation": "Using ad - bc, we get (2)(6) - (-1)(4) = 12 + 4 = 16.",
+    "quote": "Example 3.3: A Two by Two Determinant",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 124
+    }
+   },
+   {
+    "type": "short",
+    "question": "What does Theorem 3.10 state about expanding an n x n matrix along any row or column?",
+    "answer": "Expanding the n x n matrix along any row or column always gives the same answer, which is the determinant.",
+    "explanation": "Theorem 3.10 guarantees that the determinant is well defined regardless of which row or column is chosen for Laplace Expansion.",
+    "quote": "Theorem 3.10: The Determinant is Well Defined",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 127
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "According to Theorem 3.28, when is a square matrix A invertible?",
+    "choices": [
+     "det(A) = 1",
+     "det(A) = 0",
+     "det(A) != 0",
+     "det(A) = det(AT)"
+    ],
+    "answerIndex": 2,
+    "answer": "det(A) != 0",
+    "explanation": "Theorem 3.28 states that a matrix is invertible if and only if its determinant is not equal to zero.",
+    "quote": "Let A be an n × n matrix. Then A is invertible if and only if det(A) 6 = 0 .",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 135
+    }
+   }
+  ],
+  "dropped": 1,
+  "createdAt": "2026-11-30T15:28:10.289Z",
+  "answers": {}
+ },
+ "200ccc59-724c-4dcc-8e05-4ddbb28ac0a6": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 282
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 283
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 291
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 292
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 500
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 503
+   }
+  ],
+  "task": "Review matrix representation theorem and practice composition of linear transformations.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What is the matrix of the composite transformation S ◦ T if T is induced by matrix A and S is induced by matrix B?",
+    "choices": [
+     "A + B",
+     "AB",
+     "BA",
+     "A^(-1)B"
+    ],
+    "answerIndex": 2,
+    "answer": "BA",
+    "explanation": "By Theorem 5.18, the composition S ◦ T is induced by the matrix BA when T is applied first.",
+    "quote": "Let T : Rk 7 → Rn and S : Rn 7 → Rm be linear transformations such that T is induced by the matrix A and S is induced by the matrix B.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 292
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "When are two linear transformations S and T from V to W considered equal according to Definition 9.56?",
+    "choices": [
+     "When S(~v) = T(~v) for every ~v ∈ V",
+     "When S(~v) = T(~v) for at least one nonzero vector in V",
+     "When their induced matrices have the same trace",
+     "When they map the zero vector to different vectors"
+    ],
+    "answerIndex": 0,
+    "answer": "When S(~v) = T(~v) for every ~v ∈ V",
+    "explanation": "Definition 9.56 states that S = T when for every vector in the domain, both transformations yield the same output.",
+    "quote": "Then we say that S and T are equal, and write S = T , when for every ~v ∈ V , S (~v) = T (~v)",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 503
+    }
+   },
+   {
+    "type": "short",
+    "question": "According to the notes, what single combined equation can be verified to show that a function T is a linear transformation?",
+    "answer": "T (k~x1 + k~x2) = kT (~x1) + kT (~x2)",
+    "explanation": "The combined version allows verifying a single equation instead of two separate linearity properties.",
+    "quote": "Using the combined equation, it suffices to show that T (k~x1 + k~x2) = kT (~x1) + kT (~x2) for all scalars k and vectors ~x1,~x2.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 282
+    }
+   },
+   {
+    "type": "short",
+    "question": "What does Theorem 5.5 state about every function defined by T(~x) = A~x?",
+    "answer": "It is a linear transformation.",
+    "explanation": "Theorem 5.5 establishes that any matrix transformation of the form T(~x) = A~x is a linear transformation.",
+    "quote": "Theorem 5.5: Matrix Transformations are Linear Transformations",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 283
+    }
+   },
+   {
+    "type": "short",
+    "question": "What does Theorem 9.57 say is sufficient in order for two linear transformations S and T to be equal?",
+    "answer": "It suffices that S(~vi) = T(~vi) where the vector space is spanned by those basis vectors.",
+    "explanation": "A linear transformation is completely determined by its action on a spanning set or basis.",
+    "quote": "Then in order for S and T to be equal, it suffices that S(~vi) = T (~vi) where V = span{~v1,~v2, . . . ,~vn}.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 503
+    }
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:28:13.138Z",
+  "answers": {}
+ },
+ "56fa4c91-ec58-4a3b-9ed0-d4250b703a7c": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 292
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 300
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 305
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 318
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 511
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 530
+   }
+  ],
+  "task": "Review matrix representation of compositions and verify kernel and image subspace proofs.",
+  "questions": [
+   {
+    "type": "short",
+    "question": "When computing the composite transformation (S o T)(x), which transformation is applied first?",
+    "answer": "T",
+    "explanation": "We write S o T but apply the transformation T first, followed by S.",
+    "quote": "Be careful to observe the order of transformations. We write S ◦ T but apply the transformation T first, followed by S.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 292
+    }
+   },
+   {
+    "type": "short",
+    "question": "According to Proposition 5.52, if V and W are subspaces of Rn and T : V -> W is a linear transformation, what type of algebraic structure is ker(T)?",
+    "answer": "Subspace of V",
+    "explanation": "The kernel of a linear transformation forms a subspace of the domain space V.",
+    "quote": "Proposition 5.52: Kernel and Image as Subspaces",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 318
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "If T : Rn -> Rm and S : Rm -> Rk are both one-to-one linear transformations, what can be said about the composition S o T?",
+    "choices": [
+     "S o T is onto",
+     "S o T is one-to-one",
+     "S o T is necessarily the zero transformation",
+     "S o T is not a linear transformation"
+    ],
+    "answerIndex": 1,
+    "answer": "S o T is one-to-one",
+    "explanation": "As shown in Example 5.40, the composition of two one-to-one transformations is also one-to-one.",
+    "quote": "Example 5.40: Composite of One to One Transformations",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 305
+    }
+   }
+  ],
+  "dropped": 2,
+  "createdAt": "2026-11-30T15:28:16.006Z",
+  "answers": {}
+ },
+ "1a051076-4aef-45ce-b3f3-2c0ad121932a": {
+  "grounded": false,
+  "pages": [],
+  "task": "Practice transforming 2D coordinates using homogeneous matrices in MATLAB.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "Which homogeneous transformation matrix represents a translation by (tx, ty) in two-dimensional computer graphics?",
+    "choices": [
+     "[[1, 0, tx], [0, 1, ty], [0, 0, 1]]",
+     "[[tx, 0, 1], [0, ty, 1], [0, 0, 1]]",
+     "[[cos(theta), -sin(theta), tx], [sin(theta), cos(theta), ty], [0, 0, 1]]",
+     "[[1, 0, 0], [0, 1, 0], [tx, ty, 1]]"
+    ],
+    "answerIndex": 0,
+    "answer": "[[1, 0, tx], [0, 1, ty], [0, 0, 1]]",
+    "explanation": "Homogeneous coordinates allow translations to be represented as matrix multiplications using a 3x3 matrix where the translation components occupy the last column.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "What is the primary purpose of using homogeneous coordinates in computer graphics transformations?",
+    "choices": [
+     "To reduce the overall pixel count of rasterized images",
+     "To combine translation, rotation, and scaling into a single matrix multiplication",
+     "To convert floating-point color values into integer RGB values",
+     "To compress audio signal arrays for faster transmission"
+    ],
+    "answerIndex": 1,
+    "answer": "To combine translation, rotation, and scaling into a single matrix multiplication",
+    "explanation": "Adding an extra coordinate dimension turns affine translations into linear transformations, enabling convenient composition through matrix multiplication.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "Describe how a 2x2 matrix can represent a scaling transformation in the plane.",
+    "answer": "A diagonal matrix with scaling factors sx and sy on the diagonal scales the x-coordinates by sx and the y-coordinates by sy when multiplied by a coordinate vector.",
+    "explanation": "Multiplying [[sx, 0], [0, sy]] by [x; y] yields [sx*x; sy*y], which scales each coordinate independently.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "Explain what a discrete signal represents in the context of linear algebra applications.",
+    "answer": "A discrete signal is represented as a vector where each element corresponds to the signal value at a specific discrete time step or index.",
+    "explanation": "Viewing signals as vectors allows signal processing operations, such as filtering, to be expressed as matrix-vector multiplications.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "In signal processing, if a linear time-invariant system is represented by a Toeplitz matrix, what property guarantees this structure?",
+    "choices": [
+     "The matrix is symmetric and orthogonal",
+     "The matrix has constant values along every descending diagonal from left to right",
+     "The matrix is strictly diagonal with non-zero entries",
+     "The matrix determinant is always equal to zero"
+    ],
+    "answerIndex": 1,
+    "answer": "The matrix has constant values along every descending diagonal from left to right",
+    "explanation": "Toeplitz matrices naturally model discrete convolution because time-invariance implies that a time shift in the input results in an identical shift in the output.",
+    "quote": null,
+    "source": null
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:28:18.706Z",
+  "answers": {}
+ },
+ "7e66c2ef-9d47-4de2-851f-2ac700d3c6dc": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 236
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 237
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 238
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 518
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 519
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 520
+   }
+  ],
+  "task": "Review the rank theorem for matrices and practice finding bases for row and column spaces.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "According to Lemma 4.107, how do we obtain a basis for the row space of a matrix A from its row-echelon form R?",
+    "choices": [
+     "The nonzero rows of R form a basis.",
+     "The pivot columns of R form a basis.",
+     "All rows of A form a basis.",
+     "The columns of A containing leading ones form a basis."
+    ],
+    "answerIndex": 0,
+    "answer": "The nonzero rows of R form a basis.",
+    "explanation": "Lemma 4.107 states that the nonzero rows of the row-echelon form R form a basis of row(R) and consequently of row(A).",
+    "quote": "The nonzero rows of R form a basis of row(R) , and consequently of row(A)",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 236
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "What is the relationship between the dimension of the column space and the dimension of the row space for any m by n matrix A, as stated in Theorem 4.110?",
+    "choices": [
+     "dim(col(A)) is always greater than dim(row(A)).",
+     "dim(col(A)) = dim(row(A)).",
+     "dim(col(A)) + dim(row(A)) = n.",
+     "There is no general relation between them."
+    ],
+    "answerIndex": 1,
+    "answer": "dim(col(A)) = dim(row(A)).",
+    "explanation": "The Rank Theorem 4.110 establishes that the dimension of the column space is equal to the rank of A, which is the dimension of the row space.",
+    "quote": "dim( col(A)) = dim( row(A))",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 237
+    }
+   },
+   {
+    "type": "short",
+    "question": "Define the rank and nullity of a linear transformation T mapping finite-dimensional vector spaces V to W in terms of its image and kernel.",
+    "answer": "The rank of T is defined as the dimension of the image of T, and the nullity of T is the dimension of the kernel of T.",
+    "explanation": "Definition 9.81 specifies that rank(T) = dim(im(T)) and the nullity is dim(ker(T)).",
+    "quote": "the rank of T denoted as rank (T ) is defined as the dimension of im (T ) .",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 519
+    }
+   },
+   {
+    "type": "short",
+    "question": "State the condition under which a linear map T from V to W is one-to-one, using its kernel as given in Corollary 9.83.",
+    "answer": "T is one-to-one if and only if its kernel contains only the zero vector, ker(T) = {0}.",
+    "explanation": "Corollary 9.83 characterizes a one-to-one linear map by having a trivial kernel consisting solely of the zero vector.",
+    "quote": "T is one to one if and only if ker (T ) = {~0 }",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 519
+    }
+   },
+   {
+    "type": "short",
+    "question": "Given a linear transformation T : V -> W where V has dimension n, what does the Dimension of Kernel + Image theorem (Theorem 9.80) state about n?",
+    "answer": "n = dim(ker(T)) + dim(im(T))",
+    "explanation": "Theorem 9.80 shows that the dimension of the domain V equals the sum of the dimension of the kernel and the dimension of the image.",
+    "quote": "n = dim (ker (T )) + dim (im (T ))",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 518
+    }
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:28:21.849Z",
+  "answers": {}
+ },
+ "b571a7e5-523a-4886-954f-e821fdfc9007": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 257
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 259
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 262
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 267
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 432
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 433
+   }
+  ],
+  "task": "Practice finding orthogonal bases using Gram-Schmidt and setting up normal equations.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What kind of matrix is R in the QR factorization of a matrix A with linearly independent columns?",
+    "choices": [
+     "A lower triangular matrix with positive diagonal entries",
+     "An invertible upper triangular matrix having positive entries on the main diagonal",
+     "An orthogonal matrix with orthonormal columns",
+     "A diagonal matrix with arbitrary real entries"
+    ],
+    "answerIndex": 1,
+    "answer": "An invertible upper triangular matrix having positive entries on the main diagonal",
+    "explanation": "According to Theorem 7.87, R is an invertible upper triangular matrix with positive entries on the main diagonal.",
+    "quote": "Let A be any real m×n matrix with linearly independent columns. Then there exists an m×n matrix Q with orthonormal columns and an inverstible upper triangular matrix n × n R having positive entries on the main diagonal such that A = QR.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 432
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "What is the normal equation corresponding to the inconsistent linear system Ax = y?",
+    "choices": [
+     "A^T A x = A^T y",
+     "A x = y",
+     "A A^T x = y",
+     "A^T x = A y"
+    ],
+    "answerIndex": 0,
+    "answer": "A^T A x = A^T y",
+    "explanation": "Corollary 4.156 defines the normal equation as A^T A x = A^T y.",
+    "quote": "The equation 4.21 is called the normal equation corresponding to the equation A~x =~yy .",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 267
+    }
+   },
+   {
+    "type": "short",
+    "question": "What is the primary purpose of applying the Gram-Schmidt Process in the context of subspaces and projections?",
+    "answer": "To find an orthogonal basis of a subspace.",
+    "explanation": "The notes state that an important use of the Gram-Schmidt Process is in finding an orthogonal basis, which then leads to computing orthogonal projections.",
+    "quote": "An important use of the Gram-Schmidt Process is in finding the orthogonal projection of a vector onto a subspace, which is the focus of this section.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 257
+    }
+   },
+   {
+    "type": "short",
+    "question": "Let Z be the point in a subspace W closest to a vector Y in Rn. According to Theorem 4.150, what orthogonality property does the difference vector y - z satisfy?",
+    "answer": "The vector y - z is in W^perp (orthogonal to W).",
+    "explanation": "Theorem 4.150 part 2 states that z is in W and y - z is in W^perp.",
+    "quote": "2. ~z ∈ W and ~y −~z ∈ W ⊥",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 262
+    }
+   }
+  ],
+  "dropped": 1,
+  "createdAt": "2026-11-30T15:28:24.685Z",
+  "answers": {}
+ },
+ "c911fb03-9451-4f4c-a3ba-8c912d9ca476": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 373
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 385
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 408
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 438
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 441
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 442
+   }
+  ],
+  "task": "Practice orthogonal diagonalization on a 2x2 symmetric matrix and rewrite a quadratic form.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What is the relationship between two n by n matrices A and B when there exists an invertible matrix P such that A = P^(-1)BP?",
+    "choices": [
+     "They are similar.",
+     "They are orthogonal.",
+     "They are skew symmetric.",
+     "They are diagonal."
+    ],
+    "answerIndex": 0,
+    "answer": "They are similar.",
+    "explanation": "By definition, two matrices are similar if and only if there exists an invertible matrix P such that A = P^(-1)BP.",
+    "quote": "Recall that if A, B are two n × n matrices, then they are similar if and only if there exists an invertible matrix P such that",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 373
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "What is a key characteristic of the columns of an orthogonal matrix U?",
+    "choices": [
+     "They form an orthonormal set of vectors.",
+     "They sum to zero.",
+     "They are all standard basis vectors.",
+     "They are linearly dependent."
+    ],
+    "answerIndex": 0,
+    "answer": "They form an orthonormal set of vectors.",
+    "explanation": "An orthogonal matrix has columns that form an orthonormal set, meaning each vector has length one and any two are orthogonal.",
+    "quote": "A key characteristic of orthogonal matrices, which will be essential in this section, is that the columns of an orthogonal matrix form an orthonormal set of vectors.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 408
+    }
+   },
+   {
+    "type": "short",
+    "question": "When a matrix A is symmetric, what is its transpose equal to?",
+    "answer": "AT = A",
+    "explanation": "A real square matrix is defined as symmetric if its transpose is equal to itself.",
+    "quote": "A real n × n matrix A, is symmetric if AT = A.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 408
+    }
+   }
+  ],
+  "dropped": 2,
+  "createdAt": "2026-11-30T15:28:27.397Z",
+  "answers": {}
+ },
+ "99fbbfc0-4baf-4f73-bfed-67b98e2a8881": {
+  "grounded": false,
+  "pages": [],
+  "task": "Compute the steady-state vector for a transition matrix by solving (I - P)x = 0.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What is the sum of the entries in any column of a stochastic transition matrix representing a Markov chain?",
+    "choices": [
+     "0",
+     "1",
+     "It depends on the initial state vector",
+     "The number of states"
+    ],
+    "answerIndex": 1,
+    "answer": "1",
+    "explanation": "A stochastic transition matrix is column stochastic, meaning each column represents a probability distribution and therefore sums to 1.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "If x is a steady-state vector for a transition matrix P, which of the following matrix equations must be satisfied?",
+    "choices": [
+     "Px = 0",
+     "Px = x",
+     "Px = 2x",
+     "P^T x = 0"
+    ],
+    "answerIndex": 1,
+    "answer": "Px = x",
+    "explanation": "A steady-state vector remains unchanged after applying the transition matrix, meaning Px = x.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "If a Markov chain has a regular transition matrix P, what happens to the state vectors x_k = P^k x_0 as k approaches infinity?",
+    "answer": "They approach a unique steady-state vector.",
+    "explanation": "By the Perron-Frobenius theorem for regular Markov chains, repeated multiplication by a regular transition matrix drives any initial probability vector toward the unique steady-state vector.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "short",
+    "question": "What eigenvalue always corresponds to the steady-state vector of a probability transition matrix?",
+    "answer": "1",
+    "explanation": "Since Px = x for a steady-state vector, x is an eigenvector corresponding to the eigenvalue lambda = 1.",
+    "quote": null,
+    "source": null
+   },
+   {
+    "type": "mcq",
+    "question": "Which property must a transition matrix possess to guarantee a unique steady-state vector regardless of the initial probability distribution?",
+    "choices": [
+     "It must be symmetric",
+     "It must be invertible",
+     "It must be regular",
+     "It must be diagonal"
+    ],
+    "answerIndex": 2,
+    "answer": "It must be regular",
+    "explanation": "A transition matrix is regular if some power of it contains strictly positive entries, which guarantees convergence to a unique steady-state vector.",
+    "quote": null,
+    "source": null
+   }
+  ],
+  "dropped": 0,
+  "createdAt": "2026-11-30T15:28:29.531Z",
+  "answers": {}
+ },
+ "57366366-6f0b-4942-9415-18581501d62d": {
+  "grounded": true,
+  "pages": [
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 417
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 418
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 419
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 420
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 424
+   },
+   {
+    "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+    "page": 425
+   }
+  ],
+  "task": "Compute the SVD of a 2x2 matrix by finding eigenvalues of AT A and AAT.",
+  "questions": [
+   {
+    "type": "mcq",
+    "question": "What are the singular values of an m x n matrix A defined to be?",
+    "choices": [
+     "The eigenvalues of AT A",
+     "The square roots of the positive eigenvalues of AT A",
+     "The eigenvalues of AAT",
+     "The absolute values of the eigenvalues of A"
+    ],
+    "answerIndex": 1,
+    "answer": "The square roots of the positive eigenvalues of AT A",
+    "explanation": "Singular values are specifically defined as the square roots of the positive eigenvalues of the symmetric matrix AT A.",
+    "quote": "The singular values of A are the square roots of the positive eigenvalues of AT A.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 417
+    }
+   },
+   {
+    "type": "mcq",
+    "question": "If A is an m x n matrix, which matrices share the exact same nonzero eigenvalues?",
+    "choices": [
+     "A and AT",
+     "AT A and AAT",
+     "U and V",
+     "AT A and Σ"
+    ],
+    "answerIndex": 1,
+    "answer": "AT A and AAT",
+    "explanation": "Proposition 7.68 establishes that AT A and AAT share the same nonzero eigenvalues.",
+    "quote": "Let A be an m × n matrix. Then AT A and AAT have the same nonzero eigenvalues.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 417
+    }
+   },
+   {
+    "type": "short",
+    "question": "In the SVD factorization A = UΣV T, what type of matrix is U for an m x n matrix A?",
+    "answer": "U is an m × m orthogonal matrix whose columns are eigenvectors of AAT.",
+    "explanation": "The matrix U is formed by an orthonormal basis of eigenvectors of AAT, making it an m x m orthogonal matrix.",
+    "quote": "U is an m × m orthogonal matrix whose columns are eigenvectors of AAT.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 418
+    }
+   },
+   {
+    "type": "short",
+    "question": "What does Corollary 7.70 state regarding the rank of a matrix A?",
+    "answer": "The rank of A and AT equals the number of singular values.",
+    "explanation": "The rank of the matrix is determined by how many nonzero singular values it possesses.",
+    "quote": "Let A be an m × n matrix. Then the rank of A and AT equals the number of singular values.",
+    "source": {
+     "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
+     "page": 420
+    }
+   }
+  ],
+  "dropped": 1,
+  "createdAt": "2026-11-30T15:28:32.217Z",
+  "answers": {}
+ }
+}

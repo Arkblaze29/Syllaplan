@@ -2,7 +2,7 @@
 
 Upload a syllabus PDF → get the course structure, a dated study plan, and practice quizzes.
 
-Built for SLAY HACKS 2026. _Work in progress: milestones 1 (upload + extraction) and 2 (study plan) are done; quizzes are next._
+Built for SLAY HACKS 2026. _Work in progress: milestones 1 (upload + extraction), 2 (study plan) and 3 (quizzes) are done; polish and deploy are next._
 
 ## How it works
 
@@ -41,9 +41,29 @@ Built for SLAY HACKS 2026. _Work in progress: milestones 1 (upload + extraction)
    class time, e.g. "Mon-Fri"), and can move any session for a holiday. A date whose year the
    syllabus never states is held back until you confirm it.
 
+7. **Quiz** — add your course notes once (PDFs, for the whole course). On any topic, _Quiz me_
+   makes a 3–5 question practice quiz (multiple choice and short answer, answers hidden until
+   you answer):
+   - the browser picks the note pages for that topic by plain word matching (no AI; contents and
+     index pages are skipped), so each quiz is **one** AI call on a few pages;
+   - Gemini writes the questions from those pages, and each must quote the line it is based on;
+     the server drops any question whose quote is not really in the pages sent, and the quiz
+     shows _"From your notes, p. 113: …"_ under each answer;
+   - if your notes don't cover a topic (or you added none), the quiz is clearly labelled as
+     written from the topic name, not your course materials;
+   - the same call writes a one-line study task for the topic, shown in the plan as an
+     _AI suggestion_. Quizzes and answers are saved in your browser; nothing is generated until
+     you click.
+
 The built-in **"Try the demo syllabus"** button shows a saved, reviewed extraction of
-`demo/syllabus.pdf` (a real course syllabus with the instructor's details redacted), so it is
-instant and uses no AI quota. Uploading your own PDF runs the AI live.
+`demo/syllabus.pdf` (a real course syllabus with the instructor's details redacted), with an
+openly licensed textbook as its notes and a pre-made quiz for every topic, so it is instant and
+uses no AI quota. Uploading your own PDF runs the AI live.
+
+**Demo notes:** `demo/notes/kuttler-first-course-in-linear-algebra-2023.pdf` is Ken Kuttler,
+_A First Course in Linear Algebra_ (Lyryx Learning, 2023-B-D), licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — see `demo/notes/ATTRIBUTION.md`.
+It covers the demo course's topics but is not that course's textbook.
 
 ## Run locally
 
@@ -62,7 +82,8 @@ npm run dev               # API on :3001, web app on http://localhost:5173
 2. Put it in `.env` as `GEMINI_API_KEY=...`. The `.env` file is git-ignored and never committed;
    the key is only used server-side and is never sent to the browser.
 
-The free tier allows only a small number of requests per day per model. Each upload uses two.
+The free tier allows only a small number of requests per day per model. Each upload uses two;
+each quiz uses one.
 If the default model is overloaded or out of quota, the server falls back to
 `GEMINI_FALLBACK_MODEL` (default `gemini-3.1-flash-lite`); you can also set `GEMINI_MODEL`.
 
@@ -71,15 +92,20 @@ If the default model is overloaded or out of quota, the server falls back to
 | Command                                       | What it does                                                         |
 | --------------------------------------------- | -------------------------------------------------------------------- |
 | `npm run dev`                                 | API + web app with hot reload                                        |
-| `npm test`                                    | Unit tests for date, quote and audit verification (no API key)       |
+| `npm test`                                    | Unit tests for dates, quotes, the planner, page picking and quiz checks (no API key) |
 | `npm run check:pdf`                           | Print the raw text and quality score of `demo/syllabus.pdf`          |
 | `npm run check:extract`                       | Live extraction of the demo (2 AI calls); fails if a known fact is wrong |
 | `npm run check:extract -- --from <file.json>` | Same checks on a saved result, no AI calls                           |
 | `npm run demo:save`                           | Regenerate `demo/extraction.json` (2 AI calls) — review before committing |
+| `npm run demo:notes`                          | Re-extract the demo notes PDF into `demo/notes.json` (no AI)         |
+| `npm run demo:quizzes`                        | Make the missing demo quizzes in `demo/quizzes.json` (1 AI call each; resumable) |
+| `npm run check:quiz`                          | Live quiz check: one notes-based, one topic-name quiz (2 AI calls)   |
 | `npm run lint` / `npm run format`             | ESLint / Prettier                                                    |
 
 ## Privacy
 
 No accounts, no database. The PDF is held in memory only for the request, its text is sent to the
-Google Gemini API for extraction, and the result lives in your browser's `localStorage`. Server
-logs record only error codes, never syllabus content or keys.
+Google Gemini API for extraction, and the result lives in your browser's `localStorage`. Course
+notes are read on the server and sent straight back; their text is kept in your browser's
+IndexedDB, and only the few pages a quiz needs are sent to Gemini. Server logs record only error
+codes and counts, never syllabus or notes content or keys.

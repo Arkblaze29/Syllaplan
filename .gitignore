@@ -14,3 +14,5 @@ SLAY HACKS 2026 - Syllabus Agent build spec.md
 # demo copy is published; any other PDF (test syllabi, originals) stays local.
 *.pdf
 !demo/syllabus.pdf
+# Openly licensed demo notes (CC BY 4.0, see demo/notes/ATTRIBUTION.md).
+!demo/notes/*.pdf
