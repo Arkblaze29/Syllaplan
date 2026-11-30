@@ -752,3 +752,8 @@ input[type='date'] {
     justify-content: flex-end;
   }
 }
+
+.session-list li.conflict input {
+  border-color: var(--warn, #b45309);
+  outline: 1px solid var(--warn, #b45309);
+}

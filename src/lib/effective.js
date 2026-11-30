@@ -19,14 +19,16 @@ export function effectiveDates(outline) {
         sessionKey(s.label),
         s.yearAssumed
           ? { date: null, reason: 'year-unconfirmed' }
-          : { date: s.date, source: s.dateSource },
+          : { date: s.date, source: s.yearConfirmed ? 'user' : s.dateSource },
       ]),
   );
 
   const resolve = (ownDate, check, item) => {
     if (ownDate) {
       if (item.yearAssumed) return { date: null, reason: 'year-unconfirmed' };
-      return { date: ownDate, source: check === 'user' ? 'user' : 'syllabus', via: 'own' };
+      // A year the student confirmed is their input, not the syllabus's.
+      const source = check === 'user' || item.yearConfirmed ? 'user' : 'syllabus';
+      return { date: ownDate, source, via: 'own' };
     }
     const s = item.session && sessions.get(sessionKey(item.session));
     if (!s) return { date: null, reason: 'no-date' };

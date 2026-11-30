@@ -111,8 +111,8 @@ Rules, in order:
 2. **Reviews.** Quiz: 1 review day before it. Midterm / final: 2 review days before it.
    Review days are the nearest allowed study days before the assessment (on or after `from`).
    A quiz review covers topics taught since the previous dated quiz/midterm/final; a midterm
-   or final review covers everything taught since the previous dated midterm/final
-   (cumulative — for Linear Algebra, whose midterms are undated, the final covers all topics).
+   review covers everything taught since the previous dated midterm/final; a final review
+   is cumulative and covers every topic taught before it (corrected after Codex review 3).
    Reviews list topics; they don't count toward `maxPerDay`. Assignments/deliverables get no review.
 3. **Study.** In outline order, each topic with an effective date ≥ `from` is placed on the
    first allowed day ≥ its date with fewer than `maxPerDay` study topics. Topics already

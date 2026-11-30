@@ -205,13 +205,20 @@ export default function OutlineEditor({ outline, onChange, onBuildPlan }) {
 
 const SUBTOPIC_SEP = ' · ';
 
+/** Where a verified date came from — the year may be the student's. */
+const yearText = (item) =>
+  item.yearConfirmed ? ' · day from syllabus, year confirmed by you' : ' · found in syllabus';
+
 /** The syllabus gave day and month but no year: the year is ours, so ask the student. */
 function YearNote({ item, onChange }) {
   if (!item.yearAssumed) return null;
   return (
     <span className="pill warn">
       Year not stated in syllabus — please confirm{' '}
-      <button className="link" onClick={() => onChange({ yearAssumed: false })}>
+      <button
+        className="link"
+        onClick={() => onChange({ yearAssumed: false, yearConfirmed: true })}
+      >
         Confirm
       </button>
     </span>
@@ -269,10 +276,10 @@ function TopicRow({ t, eff, n, onChange, onRemove, onUp, onDown }) {
           {t.taughtOn ? (
             <>
               <span
-                className={`pill ${t.taughtOnCheck === 'verified' && !t.yearAssumed ? 'ok' : ''}`}
+                className={`pill ${t.taughtOnCheck === 'verified' && !t.yearAssumed && !t.yearConfirmed ? 'ok' : ''}`}
               >
                 Taught {formatDate(t.taughtOn)}
-                {t.taughtOnCheck === 'verified' && ' · found in syllabus'}
+                {t.taughtOnCheck === 'verified' && yearText(t)}
                 {t.taughtOnCheck === 'user' && ' · set by you'}
               </span>
               <YearNote item={t} onChange={onChange} />
@@ -381,9 +388,11 @@ function AssessmentRow({ a, eff, categories, onChange, onRemove }) {
         <p className="meta">
           {a.date ? (
             <>
-              <span className={`pill ${a.dateCheck === 'verified' && !a.yearAssumed ? 'ok' : ''}`}>
+              <span
+                className={`pill ${a.dateCheck === 'verified' && !a.yearAssumed && !a.yearConfirmed ? 'ok' : ''}`}
+              >
                 {formatDate(a.date)}
-                {a.dateCheck === 'verified' && ' · found in syllabus'}
+                {a.dateCheck === 'verified' && yearText(a)}
                 {a.dateCheck === 'user' && ' · set by you'}
               </span>
               <YearNote item={a} onChange={onChange} />
@@ -468,7 +477,7 @@ function SessionDate({ item, eff, prefix }) {
       {formatDate(eff.date)} · {item.session}
       {eff.source === 'calculated' && ' · calculated from your start date'}
       {eff.source === 'syllabus' && ' · from the class schedule'}
-      {eff.source === 'user' && ' · session date set by you'}
+      {eff.source === 'user' && ' · session date set or confirmed by you'}
     </span>
   );
 }

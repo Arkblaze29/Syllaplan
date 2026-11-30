@@ -3,7 +3,7 @@ import { Type as T } from '@google/genai';
 import { generateJson } from './gemini.js';
 import { findIssues } from './consistency.js';
 import { normalize, quoteInSource, quoteSpans } from './text.js';
-import { dateContext, parseIso, verifyDate } from './dates.js';
+import { dateContext, findItem, parseIso, verifyDate } from './dates.js';
 
 export { normalize, quoteInSource };
 
@@ -240,19 +240,36 @@ const refIdentifier = (ref, track) => {
   return nums && track ? `${track} ${nums}` : nums;
 };
 
+const labelRe = (label) =>
+  new RegExp(
+    `(?<![\\p{L}\\d])${normalize(label).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?!\\d)`,
+    'gu',
+  );
+
 /**
  * The session an item is listed under, spelled as the session list spells it — only if
- * its own verified evidence quote shows that label ("Day 1" never matches "Day 10").
+ * its own verified evidence quote shows that label ("Day 1" never matches "Day 10") AND
+ * that label is the row the item sits in: the nearest session label before the item's
+ * name in the quote. ("Day 1: Vectors. Day 2: Final exam." — the final is Day 2's.)
+ * If the quote doesn't name the item, the label must be the only session label in it.
  */
-export function matchSessionLabel(label, evidence, evidenceFound, sessionLabels) {
+export function matchSessionLabel(label, evidence, evidenceFound, sessionLabels, identifiers = []) {
   if (!label || !evidence || !evidenceFound) return null;
-  const want = normalize(label);
-  const session = sessionLabels.find((l) => normalize(l) === want);
+  const session = sessionLabels.find((l) => normalize(l) === normalize(label));
   if (!session) return null;
-  const esc = want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![\\p{L}\\d])${esc}(?!\\d)`, 'u').test(normalize(evidence))
-    ? session
-    : null;
+  const q = normalize(evidence);
+  const labels = sessionLabels.flatMap((l) =>
+    [...q.matchAll(labelRe(l))].map((m) => ({ label: l, end: m.index + m[0].length })),
+  );
+  if (!labels.some((x) => x.label === session)) return null;
+  const occurrences = findItem(q, identifiers);
+  if (!occurrences.length) return new Set(labels.map((x) => x.label)).size === 1 ? session : null;
+  const owner = (occ) =>
+    labels
+      .filter((x) => x.end <= occ.start)
+      .sort((a, b) => a.end - b.end)
+      .at(-1)?.label;
+  return occurrences.some((occ) => owner(occ) === session) ? session : null;
 }
 
 /** A new row label: a session's scope ends at the next one. */
@@ -279,6 +296,9 @@ function sessionByPosition(evidence, sessions, normSource) {
     .sort((a, b) => a.end - b.end);
   const before = headings.filter((h) => h.end <= at);
   const best = before.at(-1);
+  // Only inside a row that a later row label closes: text after the last row (optional
+  // reading, notes) is not placed by position.
+  if (!ROW_LABEL.test(normSource.slice(at))) return null;
   if (!best || at - best.end > ROW_SCOPE) return null;
   if (ROW_LABEL.test(normSource.slice(best.end, at))) return null;
   // Headings back to back (a column-flattened table): rows and content can't be paired.
@@ -327,9 +347,14 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
         suggestedTaughtOn: chk.suggestedDate,
         taughtOnReason: chk.dateCheckReason,
       }),
+      // A rejected date of its own means the item's placement is in doubt: no session link.
       session:
-        matchSessionLabel(clean(t.session), t.evidence, chk.evidenceFound, sessionLabels) ??
-        (chk.evidenceFound ? sessionByPosition(t.evidence, sessions, ctx.normSource) : null),
+        chk.dateCheck === 'unverified'
+          ? null
+          : (matchSessionLabel(clean(t.session), t.evidence, chk.evidenceFound, sessionLabels, [
+              t.title,
+            ]) ??
+            (chk.evidenceFound ? sessionByPosition(t.evidence, sessions, ctx.normSource) : null)),
       evidence: clean(t.evidence),
       evidenceFound: chk.evidenceFound,
     };
@@ -343,7 +368,12 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
       kind: a.kind ?? 'other',
       date: chk.date,
       dateText: clean(a.dateText),
-      session: matchSessionLabel(clean(a.session), a.evidence, chk.evidenceFound, sessionLabels),
+      session:
+        chk.dateCheck === 'unverified'
+          ? null
+          : matchSessionLabel(clean(a.session), a.evidence, chk.evidenceFound, sessionLabels, [
+              a.name,
+            ]),
       weight: Number.isFinite(a.weight) ? a.weight : null,
       gradingCategory: clean(a.gradingCategory),
       coverage: clean(a.coverage),

@@ -19,6 +19,21 @@ export const isDateless = (sessions) =>
 export const needsStartDate = (sessions) =>
   isDateless(sessions) && !sessions.some((s) => s.dateSource === 'calculated');
 
+/**
+ * Sessions whose date is not after every earlier session's date (moved before, or onto,
+ * an earlier class). Returns their indices; the calendar must be fixed before it's trusted.
+ */
+export function sessionOrderProblems(sessions) {
+  const out = [];
+  let latest = null;
+  sessions.forEach((s, i) => {
+    if (!s.date) return;
+    if (latest && s.date <= latest) out.push(i);
+    else latest = s.date;
+  });
+  return out;
+}
+
 /** The first class day on or after `iso` (null if there are no class days). */
 function classDayFrom(iso, classDays) {
   for (let i = 0; i < 7; i++) {

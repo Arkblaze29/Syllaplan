@@ -7,6 +7,7 @@ import {
   isDateless,
   recalcSessionDates,
   sessionKey,
+  sessionOrderProblems,
 } from '../src/lib/sessions.js';
 import { addDays, weekday, compareIso } from '../src/lib/isoDate.js';
 
@@ -97,4 +98,11 @@ test('isDateless and sessionKey', () => {
   assert.equal(isDateless([]), false);
   assert.equal(isDateless(undefined), false);
   assert.equal(sessionKey('  Day   4 '), 'day 4');
+});
+
+test('codex3 F6: out-of-order and duplicate session dates are reported', () => {
+  const s = calcSessionDates(tenDays(), { start: '2026-12-28', classDays: MON_FRI });
+  assert.deepEqual([...sessionOrderProblems(s)], []);
+  const moved = editSessionDate(s, 7, '2027-01-04', MON_FRI); // Day 8 onto Day 6's date
+  assert.deepEqual([...sessionOrderProblems(moved)], [7, 8]);
 });

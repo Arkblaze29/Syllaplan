@@ -140,12 +140,12 @@ test('review fix 8: reviews and previews before calculated dates are marked calc
   o.sessions = calcSessionDates(o.sessions, { start: '2026-12-28', classDays: [1, 2, 3, 4, 5] });
   const plan = buildPlan({ outline: o, from: '2026-12-15' });
   for (const i of items(plan).filter((x) => x.kind === 'review' || x.kind === 'preview')) {
-    assert.equal(i.source, 'calculated', `${i.kind} ${i.date}`);
+    assert.equal(i.anchor.source, 'calculated', `${i.kind} ${i.date}`);
   }
   assert.equal(plan.summary.classStartSource, 'calculated');
   // On the Linear Algebra demo they come from the syllabus.
   const la = buildPlan({ outline: demo, from: '2026-12-15' });
-  assert.ok(ofKind(la, 'review').every((i) => i.source === 'syllabus'));
+  assert.ok(ofKind(la, 'review').every((i) => i.anchor.source === 'syllabus'));
 });
 
 test('dateless syllabus: asks for a start date, then plans from calculated dates', () => {
@@ -157,6 +157,91 @@ test('dateless syllabus: asks for a start date, then plans from calculated dates
   const plan = buildPlan({ outline: o, from: '2026-12-15' });
   const mid = items(plan).find((i) => i.kind === 'assessment' && i.assessmentId === 'mid');
   assert.equal(mid.date, '2027-01-04');
-  assert.equal(mid.source, 'calculated');
+  assert.equal(mid.anchor.source, 'calculated');
   assert.ok(!plan.needsInput.some((n) => n.kind === 'start-date'));
+});
+
+// ---- Codex review 3 ----
+
+const calcOutline = () => {
+  const o = calculusOutline();
+  o.sessions = calcSessionDates(o.sessions, { start: '2026-12-28', classDays: [1, 2, 3, 4, 5] });
+  return o;
+};
+
+test('codex3 F2: every item says why it is on its day, and where the anchor date came from', () => {
+  const p = items(buildPlan({ outline: demo, from: '2026-12-15', maxPerDay: 1 }));
+  const preview = p.find((i) => i.kind === 'preview');
+  assert.deepEqual(
+    [preview.placement, preview.anchor],
+    ['before-class', { date: '2026-12-22', source: 'syllabus' }],
+  );
+  const review = p.find((i) => i.kind === 'review' && i.assessmentId === quiz1.id);
+  assert.deepEqual(
+    [review.placement, review.anchor],
+    ['before-exam', { date: '2026-12-28', source: 'syllabus' }],
+  );
+  const study = p.filter((i) => i.kind === 'study');
+  assert.ok(study.every((i) => i.placement === (i.date === i.anchor.date ? 'on-date' : 'moved')));
+  assert.ok(study.some((i) => i.placement === 'moved'));
+  const exam = p.find((i) => i.kind === 'assessment');
+  assert.equal(exam.placement, 'on-date');
+  assert.ok(p.every((i) => !('source' in i)));
+});
+
+test('codex3 F3: previews only use topics with a usable date', () => {
+  const o = structuredClone(demo);
+  Object.assign(o.topics[0], { yearAssumed: true });
+  const p = items(buildPlan({ outline: o, from: '2026-12-15' }));
+  assert.ok(!p.some((i) => i.kind === 'preview' && i.topicId === o.topics[0].id));
+  assert.equal(p.filter((i) => i.kind === 'preview').length, 5);
+});
+
+test('codex3 F4: the final review is cumulative even when a midterm is dated', () => {
+  const p = items(buildPlan({ outline: calcOutline(), from: '2026-12-15' }));
+  for (const r of p.filter((i) => i.kind === 'review' && i.assessmentId === 'fin')) {
+    assert.deepEqual(r.topicIds, ['t1', 't2', 't3', 't4']);
+  }
+  // The midterm still reviews only what came before it.
+  const mid = p.find((i) => i.kind === 'review' && i.assessmentId === 'mid');
+  assert.deepEqual(mid.topicIds, ['t1', 't2']);
+});
+
+test('codex3 F5: review keys count back from the exam, so later "from" dates keep them', () => {
+  const fin = byName(demo.assessments, 'Final Exam').id;
+  const keys = (from) =>
+    Object.fromEntries(
+      items(buildPlan({ outline: demo, from }))
+        .filter((i) => i.kind === 'review' && i.assessmentId === fin)
+        .map((i) => [i.date, i.key]),
+    );
+  assert.deepEqual(keys('2026-12-15'), {
+    '2027-01-06': `review:${fin}:2`,
+    '2027-01-07': `review:${fin}:1`,
+  });
+  assert.deepEqual(keys('2027-01-07'), { '2027-01-07': `review:${fin}:1` });
+});
+
+test('codex3 F6: a session calendar out of order goes to needs-input', () => {
+  const o = calcOutline();
+  o.sessions[7] = { ...o.sessions[7], date: o.sessions[5].date, dateSource: 'user' };
+  const p = buildPlan({ outline: o, from: '2026-12-15' });
+  assert.ok(p.needsInput.some((n) => n.kind === 'session-order' && /Day 8/.test(n.name)));
+});
+
+test('codex3 deferred: a topic that finds no free day is listed, not dropped', () => {
+  const o = structuredClone(demo);
+  for (let i = 0; i < 60; i++) {
+    o.topics.push({
+      id: `x${i}`,
+      title: `Extra ${i}`,
+      taughtOn: '2026-12-22',
+      taughtOnCheck: 'verified',
+    });
+  }
+  const p = buildPlan({ outline: o, from: '2026-12-15', studyDays: [3], maxPerDay: 1 });
+  const placed = items(p).filter((i) => i.kind === 'study').length;
+  const unplaced = p.needsInput.filter((n) => n.reason === 'no-slot').length;
+  assert.equal(placed + unplaced, o.topics.length);
+  assert.ok(unplaced > 0);
 });

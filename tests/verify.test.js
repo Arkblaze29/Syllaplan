@@ -588,3 +588,63 @@ test('demo text quality is acceptable; junk text is poor', () => {
   assert.equal(assessTextQuality(junk, 4).level, 'poor');
   assert.equal(assessTextQuality('', 4).level, 'poor');
 });
+
+// ---- Codex review 3 ----
+
+test('codex3 F1: a session label must own the item; a rejected date links no session', () => {
+  const src =
+    'Winter 2026 schedule. Day 1 (Mon, Dec 28): Vectors. Day 2 (Tue, Dec 29): Final exam. End.';
+  const sessions = [
+    { label: 'Day 1', date: '2026-12-28', evidence: 'Day 1 (Mon, Dec 28)' },
+    { label: 'Day 2', date: '2026-12-29', evidence: 'Day 2 (Tue, Dec 29)' },
+  ];
+  const ev = 'Day 1 (Mon, Dec 28): Vectors. Day 2 (Tue, Dec 29): Final exam.';
+  const run = (a) =>
+    verifyOutline({ course: {}, topics: [], grading: [], sessions, assessments: [a] }, src)
+      .assessments[0];
+  // Wrong date + wrong session: both rejected.
+  const bad = run({
+    name: 'Final exam',
+    kind: 'final',
+    date: '2026-12-28',
+    session: 'Day 1',
+    evidence: ev,
+  });
+  assert.deepEqual([bad.date, bad.session], [null, null]);
+  // No own date, wrong session: the label is in the quote but doesn't own the final.
+  const wrong = run({
+    name: 'Final exam',
+    kind: 'final',
+    date: null,
+    session: 'Day 1',
+    evidence: ev,
+  });
+  assert.equal(wrong.session, null);
+  // The right session is kept.
+  const right = run({
+    name: 'Final exam',
+    kind: 'final',
+    date: null,
+    session: 'Day 2',
+    evidence: ev,
+  });
+  assert.equal(right.session, 'Day 2');
+});
+
+test('codex3 deferred: position fallback needs a following session heading', () => {
+  const src =
+    'Day 12 (Thu, Jan 7): Diagonalization. Day 13 (Fri, Jan 8): Final exam. Optional reading: Chapter 9. Numerical methods';
+  const sessions = [
+    { label: 'Day 12', date: '2027-01-07', evidence: 'Day 12 (Thu, Jan 7)' },
+    { label: 'Day 13', date: '2027-01-08', evidence: 'Day 13 (Fri, Jan 8)' },
+  ];
+  const out = verifyOutline(
+    {
+      ...fakeModelOutput([]),
+      sessions,
+      topics: [{ title: 'Numerical methods', evidence: 'Chapter 9. Numerical methods' }],
+    },
+    src,
+  );
+  assert.equal(out.topics[0].session, null);
+});

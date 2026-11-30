@@ -3,7 +3,7 @@
 // exam, and preview the first topics in the week before class 1. Every date used here
 // comes from effectiveDates(), so the plan can never contain an invented date.
 import { effectiveDates } from './effective.js';
-import { needsStartDate } from './sessions.js';
+import { needsStartDate, sessionOrderProblems } from './sessions.js';
 import { addDays, compareIso, weekday } from './isoDate.js';
 
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -37,6 +37,13 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
     needsInput.push({ kind: 'start-date', name: 'First class date', reason: 'no-start-date' });
   if (!canStudy)
     needsInput.push({ kind: 'study-days', name: 'Study days', reason: 'no-study-days' });
+  const disorder = sessionOrderProblems(outline.sessions ?? []);
+  if (disorder.length)
+    needsInput.push({
+      kind: 'session-order',
+      name: disorder.map((i) => outline.sessions[i].label).join(', '),
+      reason: 'session-order',
+    });
   // With a dateless syllabus, items listed under a session get dated once the start date
   // is entered, so they aren't listed one by one.
   const waitsForStart = (x) => dateless && x.reason === 'no-date' && x.session;
@@ -71,7 +78,8 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
       key: `assessment:${x.a.id}`,
       kind: 'assessment',
       assessmentId: x.a.id,
-      source: x.source,
+      placement: 'on-date',
+      anchor: { date: x.date, source: x.source },
     });
   }
 
@@ -79,8 +87,14 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
   if (canStudy) {
     exams.forEach((x, i) => {
       const earlier = exams.slice(0, i).filter((p) => compareIso(p.date, x.date) < 0);
+      // A quiz covers what came since the previous exam of any kind, a midterm since the
+      // previous midterm; a final is cumulative.
       const prev =
-        x.a.kind === 'quiz' ? earlier.at(-1) : earlier.filter((p) => p.a.kind !== 'quiz').at(-1);
+        x.a.kind === 'quiz'
+          ? earlier.at(-1)
+          : x.a.kind === 'midterm'
+            ? earlier.filter((p) => p.a.kind !== 'quiz').at(-1)
+            : null;
       const topicIds = datedTopics
         .filter(
           (t) => compareIso(t.date, x.date) < 0 && (!prev || compareIso(t.date, prev.date) >= 0),
@@ -93,15 +107,17 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
         reviewDays.length < REVIEW_DAYS[x.a.kind] && n < 14;
         n++, d = addDays(d, -1)
       ) {
-        if (compareIso(d, from) < 0) break;
-        if (allowed(d)) reviewDays.unshift(d);
+        if (allowed(d)) reviewDays.push(d);
       }
+      // Numbered back from the exam (1 = nearest), so a later "Plan from" date drops the
+      // earliest review without renumbering — and without moving its done tick.
       reviewDays.forEach((d, k) =>
         add(d, {
           key: `review:${x.a.id}:${k + 1}`,
           kind: 'review',
           assessmentId: x.a.id,
-          source: x.source, // a review's date follows its exam's date
+          placement: 'before-exam',
+          anchor: { date: x.date, source: x.source },
           topicIds,
         }),
       );
@@ -116,14 +132,18 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
       let d = x.date;
       for (let n = 0; n < HORIZON && !(allowed(d) && (load.get(d) ?? 0) < maxPerDay); n++)
         d = addDays(d, 1);
-      if (!(allowed(d) && (load.get(d) ?? 0) < maxPerDay)) continue;
+      if (!(allowed(d) && (load.get(d) ?? 0) < maxPerDay)) {
+        needsInput.push({ kind: 'topic', id: x.t.id, name: x.t.title, reason: 'no-slot' });
+        continue;
+      }
       load.set(d, (load.get(d) ?? 0) + 1);
       const next = exams.find((e) => compareIso(e.date, x.date) > 0);
       add(d, {
         key: `study:${x.t.id}`,
         kind: 'study',
         topicId: x.t.id,
-        source: x.source,
+        placement: d === x.date ? 'on-date' : 'moved',
+        anchor: { date: x.date, source: x.source },
         ...(next && compareIso(d, next.date) >= 0 && { warning: { after: next.a.id } }),
       });
     }
@@ -146,11 +166,18 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
       const d = addDays(classStart, -k);
       if (compareIso(d, from) >= 0 && allowed(d)) window.push(d);
     }
-    const count = Math.min(PREVIEW_MAX, window.length, topics.length);
+    const count = Math.min(PREVIEW_MAX, window.length, datedTopics.length);
     const previewDays = window.slice(window.length - count);
     previewDays.forEach((d, k) => {
-      const id = topics[k].t.id;
-      add(d, { key: `preview:${id}`, kind: 'preview', topicId: id, source: firstClass.source });
+      // Only topics with a usable date (an unconfirmed year is not one).
+      const id = datedTopics[k].t.id;
+      add(d, {
+        key: `preview:${id}`,
+        kind: 'preview',
+        topicId: id,
+        placement: 'before-class',
+        anchor: { date: classStart, source: firstClass.source },
+      });
     });
     previewStart = previewDays[0] ?? null;
   }

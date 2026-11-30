@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { effectiveDates } from '../src/lib/effective.js';
-import { calcSessionDates } from '../src/lib/sessions.js';
+import { calcSessionDates, isDateless } from '../src/lib/sessions.js';
 import { byName, calculusOutline, demoOutline } from './fixtures.js';
 
 const demo = await demoOutline();
@@ -82,4 +82,24 @@ test('a year the syllabus never stated is not scheduled until confirmed', () => 
   assert.deepEqual(effectiveDates(o).topics.get('t1'), { date: null, reason: 'year-unconfirmed' });
   o.topics[0].yearAssumed = false;
   assert.equal(effectiveDates(o).topics.get('t1').date, '2026-09-15');
+});
+
+test('codex3 F3: a year the student confirmed is labelled as theirs, not the syllabus', () => {
+  const o = calculusOutline();
+  o.sessions[5] = {
+    label: 'Day 6',
+    date: '2027-01-04',
+    dateSource: 'syllabus',
+    yearConfirmed: true,
+  };
+  assert.equal(effectiveDates(o).assessments.get('mid').source, 'user');
+  o.topics[0] = {
+    ...o.topics[0],
+    taughtOn: '2026-12-28',
+    taughtOnCheck: 'verified',
+    yearConfirmed: true,
+  };
+  assert.equal(effectiveDates(o).topics.get('t1').source, 'user');
+  // Confirming doesn't make the syllabus count as dateless.
+  assert.equal(isDateless(o.sessions), false);
 });

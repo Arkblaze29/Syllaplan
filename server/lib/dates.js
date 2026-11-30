@@ -195,7 +195,7 @@ function namePattern(id) {
 }
 
 /** Every place in `q` where one of the identifiers names the item: [{ start, end }]. */
-function findItem(q, identifiers) {
+export function findItem(q, identifiers) {
   for (const id of identifiers) {
     const re = id && namePattern(id);
     if (!re) continue;

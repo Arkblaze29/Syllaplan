@@ -4,16 +4,38 @@ import { buildPlan } from '../lib/plan.js';
 import { addDays, todayLocal, weekday } from '../lib/isoDate.js';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const SOURCE_NOTE = {
-  calculated: 'date calculated from your start date',
-  user: 'date set by you',
+const SOURCE = {
+  syllabus: 'found in syllabus',
+  user: 'set by you',
+  calculated: 'calculated from your start date',
 };
+
+/** Why an item is on its day, and where the date it hangs on came from. */
+function why(item, exam) {
+  const src = SOURCE[item.anchor?.source] ?? 'source unknown';
+  const at = `(${formatDate(item.anchor.date)}, ${src})`;
+  switch (item.placement) {
+    case 'on-date':
+      return item.kind === 'study' ? `taught this day (${src})` : `date ${src}`;
+    case 'moved':
+      return `taught ${formatDate(item.anchor.date)} (${src}) — moved to your next free study day`;
+    case 'before-exam':
+      return `before ${exam.name} ${at}`;
+    case 'before-class':
+      return `before class 1 ${at}`;
+    default:
+      return null;
+  }
+}
 const NEED_TEXT = {
   'no-start-date':
     'This syllabus has no dates. Enter the first class date under “class sessions” above.',
   'no-study-days': 'Pick at least one study day.',
   'no-date': 'No date in the syllabus — add one above to plan for it.',
   'year-unconfirmed': 'The syllabus doesn’t state the year — confirm the date above.',
+  'session-order':
+    'These class sessions are on or before an earlier session’s date — fix them under “class sessions” above.',
+  'no-slot': 'No free study day within a year — add study days or raise topics per day.',
 };
 
 /** Monday of the ISO date's week, for grouping. */
@@ -125,8 +147,8 @@ export default function StudyPlan({ outline, settings, onSettings, done, onToggl
         <p className="hint">
           Classes start {formatDate(plan.summary.classStart)} — previews begin{' '}
           {formatDate(plan.summary.previewStart)}.
-          {SOURCE_NOTE[plan.summary.classStartSource] &&
-            ` (Class 1 ${SOURCE_NOTE[plan.summary.classStartSource]}.)`}
+          {SOURCE[plan.summary.classStartSource] &&
+            ` (Class 1 date ${SOURCE[plan.summary.classStartSource]}.)`}
         </p>
       )}
 
@@ -200,7 +222,7 @@ function PlanItem({ item, topics, assessments, done, onToggle }) {
         <span className="kind">{item.kind === 'assessment' ? '★' : ''}</span>
         <span className="what">{label}</span>
       </label>
-      {SOURCE_NOTE[item.source] && <span className="source">{SOURCE_NOTE[item.source]}</span>}
+      {why(item, exam) && <span className="source">{why(item, exam)}</span>}
       {warnExam && (
         <span className="source warn-text">after {warnExam.name} — too many topics that week</span>
       )}
