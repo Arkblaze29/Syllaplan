@@ -76,3 +76,28 @@ test('small but dense notes stay under the quiz request limit', () => {
   assert.equal(r.covered, true);
   assert.ok(r.pages.reduce((n, p) => n + p.text.length, 0) <= 150_000);
 });
+
+test('subtopic words never count toward topic coverage', () => {
+  const r = pickPages({ title: 'Quantum chromodynamics', subtopics: ['vectors'] }, notes.pages);
+  assert.deepEqual(r, { pages: [], covered: false });
+  const svd = pickPages({ title: 'Singular Value Decomposition', subtopics: ['vectors'] }, [
+    { file: 'n.pdf', page: 1, text: 'We add vectors by adding their entries one at a time.' },
+  ]);
+  assert.equal(svd.covered, false);
+});
+
+test('excerpts always fit the quiz request limits', () => {
+  const bytes = (pages) => new TextEncoder().encode(JSON.stringify(pages)).length;
+  const long = [{ file: 'b.pdf', page: 1, text: 'Eigenvalues of a matrix. '.repeat(400) }];
+  const r1 = pickPages({ title: 'Eigenvalues' }, long);
+  assert.equal(r1.covered, true);
+  assert.ok(r1.pages.every((p) => p.text.length <= 8000));
+  const cjk = Array.from({ length: 25 }, (_, i) => ({
+    file: 'c.pdf',
+    page: i + 1,
+    text: 'Eigenvalues 特征值和特征向量 '.repeat(300).slice(0, 5700),
+  }));
+  const r2 = pickPages({ title: 'Eigenvalues' }, cjk);
+  assert.equal(r2.covered, true);
+  assert.ok(bytes(r2.pages) <= 150_000, String(bytes(r2.pages)));
+});

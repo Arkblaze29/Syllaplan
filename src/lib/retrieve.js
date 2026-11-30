@@ -4,8 +4,13 @@
 
 /** Notes this short are sent whole; matching only matters for big uploads. */
 export const WHOLE_NOTES_PAGES = 30;
-/** Whole small notes must also fit the quiz request (the server takes a 200 KB body). */
-export const WHOLE_NOTES_CHARS = 150_000;
+/** The server takes at most this many characters per page (server/lib/quiz.js). */
+export const MAX_EXCERPT_CHARS = 8000;
+/**
+ * The excerpts, as JSON in UTF-8, stay under this many bytes so the whole request fits the
+ * server's 200 KB body limit (CJK text is 3 bytes a character).
+ */
+export const EXCERPT_BYTES = 150_000;
 /**
  * A topic is covered when its picked pages together hold at least this share of the words in
  * its title, weighted by how rare each word is in the notes. (Subtopics help rank pages but
@@ -92,9 +97,15 @@ function isListing(text) {
 function coverage(top, weights) {
   const total = [...weights.values()].reduce((a, b) => a + b, 0);
   if (!total) return 0;
-  const found = new Set(top.flatMap((x) => x.hits));
-  return [...found].reduce((n, t) => n + weights.get(t), 0) / total;
+  // Only title words count: a subtopic hit ("vectors") says nothing about "SVD".
+  const found = new Set(top.flatMap((x) => x.hits).filter((t) => weights.has(t)));
+  const share = [...found].reduce((n, t) => n + weights.get(t), 0) / total;
+  return Number.isFinite(share) ? share : 0;
 }
+
+const bytes = (pages) => new TextEncoder().encode(JSON.stringify(pages)).length;
+const clip = (p) =>
+  p.text.length > MAX_EXCERPT_CHARS ? { ...p, text: p.text.slice(0, MAX_EXCERPT_CHARS) } : p;
 
 const byPosition = (a, b) => (a.file === b.file ? a.page - b.page : a.file < b.file ? -1 : 1);
 
@@ -143,26 +154,31 @@ export function scorePages(topic, pages) {
  */
 export function pickPages(topic, pages, { max = 6, pasted = null } = {}) {
   if (pasted?.trim()) {
-    return { pages: [{ file: 'Pasted notes', page: 1, text: pasted }], covered: true };
+    return { pages: [clip({ file: 'Pasted notes', page: 1, text: pasted })], covered: true };
   }
   // A track topic ("MATLAB") is only covered by pages about that track: a MATLAB chapter
   // called "Vectors and Matrices" must not be quizzed from a maths textbook.
   const track = topic.track ? flat(topic.track).trim() : null;
-  const pool = track ? pages.filter((p) => flat(p.text).includes(track)) : pages;
+  // Pages are clipped to what the server accepts before anything is matched, so coverage is
+  // judged on exactly the text that will be sent.
+  const pool = (track ? pages.filter((p) => flat(p.text).includes(track)) : pages).map(clip);
   if (!pool.length) return { pages: [], covered: false };
 
   // Coverage is checked for small notes too: one handout on vectors is not notes for SVD.
-  const { ranked, weights } = scorePages(topic, pool);
+  // Whether the notes cover the topic is judged on the pages its TITLE finds; subtopics only
+  // choose which pages are sent (a subtopic hit like "vectors" says nothing about "SVD").
+  const byTitle = scorePages({ title: topic.title }, pool);
+  const titleWeights = new Map(queryTerms([topic.title]).map((t) => [t, byTitle.weights.get(t)]));
+  if (coverage(byTitle.ranked.slice(0, max), titleWeights) < COVER_SHARE) {
+    return { pages: [], covered: false };
+  }
+  const { ranked } = topic.subtopics?.some(Boolean) ? scorePages(topic, pool) : byTitle;
   const top = ranked.slice(0, max);
-  const titleWeights = new Map(queryTerms([topic.title]).map((t) => [t, weights.get(t)]));
-  if (coverage(top, titleWeights) < COVER_SHARE) return { pages: [], covered: false };
+  // The best pages, dropping the weakest until the request fits.
+  while (top.length > 1 && bytes(top.map((x) => x.p)) > EXCERPT_BYTES) top.pop();
   // Small notes go whole, as long as they fit in one quiz request.
-  const chars = pool.reduce((n, p) => n + p.text.length, 0);
-  if (pages.length <= WHOLE_NOTES_PAGES && chars <= WHOLE_NOTES_CHARS) {
+  if (pages.length <= WHOLE_NOTES_PAGES && bytes(pool) <= EXCERPT_BYTES) {
     return { pages: pool, covered: true };
   }
-  return {
-    pages: top.map((x) => x.p).sort(byPosition),
-    covered: true,
-  };
+  return { pages: top.map((x) => x.p).sort(byPosition), covered: true };
 }

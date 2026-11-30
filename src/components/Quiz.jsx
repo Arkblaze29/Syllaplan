@@ -82,10 +82,12 @@ function Quiz({ topic, onClose }) {
     setPasteOpen(false);
   };
 
-  const has = entry.questions?.length > 0 || entry.dropped > 0;
+  // A quiz was made (even one that came back empty), as opposed to "not asked for yet".
+  const has = Boolean(entry.createdAt) || entry.questions?.length > 0 || entry.dropped > 0;
+  const count = entry.questions?.length ?? 0;
   const score = quizScore(entry);
   const checked = entry.questions?.filter((q) => q.source).length ?? 0;
-  const tooFew = entry.grounded && checked < 2;
+  const tooFew = count === 0 || (entry.grounded && checked < 2);
   const title = [topic.title, topic.reference].filter(Boolean).join(' · ');
 
   return (
@@ -154,7 +156,14 @@ function Quiz({ topic, onClose }) {
           {entry.dropped} {entry.dropped === 1 ? 'question' : 'questions'}{' '}
           {entry.grounded ? 'couldn’t be checked against your notes' : `came back incomplete`} and{' '}
           {entry.dropped === 1 ? 'was' : 'were'} left out.
-          {tooFew && ' Try Regenerate for a fuller quiz.'}
+        </p>
+      )}
+      {has && !busy && tooFew && (
+        <p className="hint warn-text">
+          {count === 0
+            ? 'No usable questions came back this time.'
+            : `Only ${count} ${count === 1 ? 'question' : 'questions'} could be checked against your notes.`}{' '}
+          Try Regenerate for a fuller quiz.
         </p>
       )}
 

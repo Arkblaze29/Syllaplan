@@ -173,3 +173,36 @@ test('demo quizzes: every demo topic has one; maths topics grounded with sourced
       );
   }
 });
+
+test('a quote that changes maths symbols is not accepted', () => {
+  const page = [
+    {
+      file: 'n.pdf',
+      page: 1,
+      text: 'For this calculation, 2³ equals eight, as shown in the worked example.',
+    },
+  ];
+  const out = verifyQuiz(
+    { questions: [short({ quote: 'For this calculation, 23 equals eight' })] },
+    page,
+  );
+  assert.equal(out.questions.length, 0);
+  const ok = verifyQuiz(
+    { questions: [short({ quote: 'For this calculation, 2³ equals eight' })] },
+    page,
+  );
+  assert.equal(ok.questions.length, 1);
+  // PDF ligatures still match plain letters.
+  const lig = [{ file: 'n.pdf', page: 2, text: 'The ﬁrst deﬁnition of a basis is given here.' }];
+  const l = verifyQuiz({ questions: [short({ quote: 'The first definition of a basis' })] }, lig);
+  assert.equal(l.questions.length, 1);
+});
+
+test('task line: ISO, dotted dates and short weekdays are dropped', () => {
+  const task = (t) => verifyQuiz({ task: t, questions: [] }, []).task;
+  assert.equal(task('Review on Tue'), null);
+  assert.equal(task('Review on Thurs.'), null);
+  assert.equal(task('Finish by 2026-12-28'), null);
+  assert.equal(task('Finish by 28.12.2026'), null);
+  assert.equal(task('Redo examples 3.4 and 3.5'), 'Redo examples 3.4 and 3.5');
+});

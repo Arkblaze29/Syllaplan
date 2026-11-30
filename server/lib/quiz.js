@@ -6,6 +6,7 @@ import { generateJson } from './gemini.js';
 import { normalize, quoteSpans } from './text.js';
 
 const MAX_QUESTIONS = 5;
+const STRICT = { compat: false };
 /** A quote shorter than this proves little ("the matrix" is on every page). */
 const MIN_QUOTE_WORDS = 5;
 const MAX_EXCERPTS = 30;
@@ -106,8 +107,16 @@ export function checkQuizRequest(body) {
 const MONTHS =
   /\b(?:january|february|march|april|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b\.?|\bmay\s+\d/i;
 const WEEKDAYS = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(?:tomorrow|tonight|today)\b/i;
+const SHORT_WEEKDAYS = /\b(?:mon|tues?|wed|thu(?:rs?)?|fri|sat|sun)\b\.?/i;
 const NUMERIC_DATE = /\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/;
-const isDated = (s) => MONTHS.test(s) || WEEKDAYS.test(s) || NUMERIC_DATE.test(s);
+// 2026-12-28, 2026.12.28, 28.12.2026, 28-12-26 (a section number like "3.4" has no third part).
+const FULL_NUMERIC_DATE = /\b\d{4}[-./]\d{1,2}[-./]\d{1,2}\b|\b\d{1,2}[-.]\d{1,2}[-.]\d{2,4}\b/;
+const isDated = (s) =>
+  MONTHS.test(s) ||
+  WEEKDAYS.test(s) ||
+  SHORT_WEEKDAYS.test(s) ||
+  NUMERIC_DATE.test(s) ||
+  FULL_NUMERIC_DATE.test(s);
 
 function cleanTask(task) {
   const t = typeof task === 'string' ? task.replace(/\s+/g, ' ').trim() : '';
@@ -135,7 +144,13 @@ function wellFormed(q) {
  */
 export function verifyQuiz(raw, excerpts) {
   const grounded = excerpts.length > 0;
-  const norm = excerpts.map((e) => ({ file: e.file, page: e.page, text: normalize(e.text) }));
+  // Strict matching: a quote may differ in case, spaces, dashes and quote marks, never in
+  // maths symbols (superscripts, subscripts).
+  const norm = excerpts.map((e) => ({
+    file: e.file,
+    page: e.page,
+    text: normalize(e.text, STRICT),
+  }));
   const all = Array.isArray(raw?.questions) ? raw.questions : [];
   const kept = [];
   let dropped = 0; // questions that failed a check; extras past the cap are just not used
@@ -150,7 +165,8 @@ export function verifyQuiz(raw, excerpts) {
     if (grounded) {
       const words = text(q.quote).split(/\s+/).filter(Boolean).length;
       const hit =
-        words >= MIN_QUOTE_WORDS && norm.find((e) => quoteSpans(q.quote, e.text).length > 0);
+        words >= MIN_QUOTE_WORDS &&
+        norm.find((e) => quoteSpans(q.quote, e.text, STRICT).length > 0);
       if (!hit) {
         dropped++;
         continue;

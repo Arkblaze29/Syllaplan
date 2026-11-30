@@ -16,11 +16,17 @@ export default function NotesUpload({ files, busy, error, rejected, onAdd, onRem
     const chosen = [...list];
     if (!chosen.length) return;
     if (chosen.length > MAX_FILES) return setLocalError(`Up to ${MAX_FILES} files at a time.`);
-    const bad = chosen.find((f) => !(f.type === 'application/pdf' || /\.pdf$/i.test(f.name)));
-    if (bad) return setLocalError(`“${bad.name}” is not a PDF.`);
-    const big = chosen.find((f) => f.size > MAX_MB * 1024 * 1024);
-    if (big) return setLocalError(`“${big.name}” is over ${MAX_MB} MB.`);
-    onAdd(chosen);
+    // Good files go up; the others are named with their reason, like the server's rejections.
+    const ok = [];
+    const rejected = [];
+    for (const f of chosen) {
+      if (!(f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) {
+        rejected.push({ name: f.name, error: 'That file is not a PDF.' });
+      } else if (f.size > MAX_MB * 1024 * 1024) {
+        rejected.push({ name: f.name, error: `It is over ${MAX_MB} MB.` });
+      } else ok.push(f);
+    }
+    onAdd(ok, rejected);
   }
 
   const shownError = localError ?? error;

@@ -66,36 +66,48 @@ export default function App() {
   const [quizzes, setQuizzes] = usePersistentState('syllaplan:quizzes:v1', {});
   const [notesStatus, setNotesStatus] = useState({ busy: false, error: null, rejected: [] });
   const notesInflight = useRef(null);
+  // Bumped whenever the course changes (new syllabus, demo, Start over). Every async notes
+  // step re-checks it after each wait, so older work never writes into the new course.
+  const notesGen = useRef(0);
   useEffect(() => {
+    const gen = notesGen.current;
     loadPages()
-      .then(setNotesPages)
+      .then((pages) => gen === notesGen.current && setNotesPages(pages))
       .catch(() => setNotesStatus((s) => ({ ...s, error: 'Saved notes could not be loaded.' })));
   }, []);
 
-  async function addNotes(files) {
+  /** `localRejected`: files the browser already turned down, shown with the server's. */
+  async function addNotes(files, localRejected = []) {
+    if (!files.length) {
+      setNotesStatus({ busy: false, error: null, rejected: localRejected });
+      return;
+    }
+    const gen = notesGen.current;
+    const current = () => gen === notesGen.current;
     const ctrl = new AbortController();
     notesInflight.current = ctrl;
-    setNotesStatus({ busy: true, error: null, rejected: [] });
+    setNotesStatus({ busy: true, error: null, rejected: localRejected });
     try {
       const out = await uploadNotes(files, ctrl.signal);
-      // A file uploaded again replaces its earlier copy. "Start over" or a new syllabus aborts
-      // this upload: re-check after every wait so the old course's notes are never written.
+      // Once the server has answered, Cancel no longer applies: the notes are saved. Only a
+      // course change stops it. A file uploaded again replaces its earlier copy.
       const names = new Set(out.files.map((f) => f.name));
       for (const name of names) {
-        if (ctrl.signal.aborted) return;
+        if (!current()) return;
         await removeFile(name);
       }
-      if (ctrl.signal.aborted) return;
+      if (!current()) return;
       await savePages(out.pages);
-      if (ctrl.signal.aborted) return;
+      if (!current()) return;
       setNotesPages((prev) => [...prev.filter((p) => !names.has(p.file)), ...out.pages]);
       setNotesFiles((prev) => [...prev.filter((f) => !names.has(f.name)), ...out.files]);
-      setNotesStatus({ busy: false, error: null, rejected: out.rejected });
+      setNotesStatus({ busy: false, error: null, rejected: [...localRejected, ...out.rejected] });
     } catch (err) {
+      if (!current()) return;
       setNotesStatus({
         busy: false,
         error: ctrl.signal.aborted ? null : err.message,
-        rejected: [],
+        rejected: localRejected,
       });
     } finally {
       if (notesInflight.current === ctrl) notesInflight.current = null;
@@ -119,25 +131,32 @@ export default function App() {
       return next;
     });
 
-  async function resetNotes(next = { files: [], pages: [], quizzes: {} }) {
+  function resetNotes(next = { files: [], pages: [], quizzes: {} }) {
+    const gen = ++notesGen.current;
     notesInflight.current?.abort();
     for (const ctrl of quizInflight.current.values()) ctrl.abort();
     quizInflight.current.clear();
     setMaking({});
-    let error = null;
-    try {
-      await clearNotes();
-      if (next.pages.length) await savePages(next.pages);
-    } catch {
-      // Still usable for this visit; only keeping the notes across reloads failed.
-      error = next.pages.length
-        ? 'This browser wouldn’t store the notes, so they’ll be gone after a reload.'
-        : null;
-    }
+    // What the student sees changes at once; storage catches up behind it.
     setNotesPages(next.pages);
     setNotesFiles(next.files);
     setQuizzes(next.quizzes);
-    setNotesStatus({ busy: false, error, rejected: [] });
+    setNotesStatus({ busy: false, error: null, rejected: [] });
+    (async () => {
+      try {
+        await clearNotes();
+        if (gen !== notesGen.current) return; // a newer course took over
+        if (next.pages.length) await savePages(next.pages);
+      } catch {
+        // Still usable for this visit; only keeping the notes across reloads failed.
+        if (gen === notesGen.current && next.pages.length) {
+          setNotesStatus((st) => ({
+            ...st,
+            error: 'This browser wouldn’t store the notes, so they’ll be gone after a reload.',
+          }));
+        }
+      }
+    })();
   }
 
   const [openQuiz, setOpenQuiz] = useState(null);
