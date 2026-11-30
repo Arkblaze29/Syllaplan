@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { readPdf } from '../server/lib/pdf.js';
-import { verifyOutline, quoteStatesDate, quoteInSource, normalize } from '../server/lib/extract.js';
+import { verifyOutline, quoteInSource, normalize } from '../server/lib/extract.js';
+import { verifyDate, termBounds } from '../server/lib/dates.js';
 import { assertPdf, assessTextQuality } from '../server/lib/pdf.js';
 import { verifyIssues } from '../server/lib/consistency.js';
 
@@ -76,23 +77,142 @@ test('rejects a fabricated quote', () => {
   assert.equal(out.assessments[0].date, null);
 });
 
-test('catches a wrong year via the weekday', () => {
-  // Jan 4 is a Monday in 2027 but a Sunday in 2026.
-  assert.equal(quoteStatesDate('Day 9 (Mon, Jan 4): Quiz #2', '2027-01-04').ok, true);
-  assert.equal(quoteStatesDate('Day 9 (Mon, Jan 4): Quiz #2', '2026-01-04').ok, false);
+// Run one assessment through the real verification against the demo PDF text.
+const check = (name, date, evidence) =>
+  verifyOutline(fakeModelOutput([{ name, kind: 'other', date, evidence }]), text).assessments[0];
+
+test('review finding 2: a real quote cannot vouch for a different item', () => {
+  // Quiz #1's real quote offered as evidence for Midterm Exam 1.
+  assert.equal(check('Midterm Exam 1', '2026-12-28', 'Day 4 (Mon, Dec 28): Quiz #1.').date, null);
+  // Same quote, wrong quiz number.
+  assert.equal(check('Quiz #2', '2026-12-28', 'Day 4 (Mon, Dec 28): Quiz #1.').date, null);
+  // Ellipsis stitching Onramp's due date onto Midterm Exam 1.
+  const stitched = check(
+    'Midterm Exam 1',
+    '2026-12-28',
+    'due Dec 28. … Midterm Exam 1 (LearnUs quiz)',
+  );
+  assert.equal(stitched.date, null);
+  assert.equal(stitched.evidenceFound, false);
+  // Ellipsis with an invented short fragment.
+  assert.equal(check('Midterm Exam 1', '2026-12-28', 'Midterm Exam 1 … Dec 28 … xyz').date, null);
+  // "Midterm review" on Dec 30 must not date Midterm Exam 2 ("4.2" is not the number 2).
+  assert.equal(
+    check(
+      'Midterm Exam 2',
+      '2026-12-30',
+      'Day 6 (Wed, Dec 30): Chapter 4. Determinants (4.1, 4.2, 4.4). Midterm review.',
+    ).date,
+    null,
+  );
 });
 
-test('date formats', () => {
-  assert.equal(quoteStatesDate('due December 3rd', '2026-12-03').ok, true);
-  assert.equal(quoteStatesDate('due 3 Dec', '2026-12-03').ok, true);
-  assert.equal(quoteStatesDate('due 12/3', '2026-12-03').ok, true);
-  assert.equal(quoteStatesDate('due Dec 30', '2026-12-03').ok, false);
+test('review finding 3: the year is checked', () => {
+  const onramp = 'MATLAB Onramp completion proof (PDF upload), due Dec 28.';
+  assert.equal(check('MATLAB Onramp completion proof', '2026-12-28', onramp).dateCheck, 'verified');
+  // No year in the quote: must fall within the syllabus's own dated span (Dec 22 2026 – Jan 8 2027).
+  const far = check('MATLAB Onramp completion proof', '2036-12-28', onramp);
+  assert.equal(far.date, null);
+  assert.match(far.dateCheckReason, /outside the course dates/);
+  assert.equal(check('Final Exam', '2032-01-08', 'Final Exam on Jan 8').date, null);
+  assert.equal(check('Final Exam', '2027-01-08', 'Final Exam on Jan 8').dateCheck, 'verified');
 });
 
-test('quote matching tolerates whitespace and dash variants', () => {
-  const src = normalize('MATLAB \tOnramp\ncompletion proof (Chapter 3 Practice 1–2)');
+test('explicit years and weekdays must match', () => {
+  const src = 'Course runs Aug 31, 2026 to Dec 11, 2026. Project due December 4, 2026.';
+  const bounds = termBounds(src);
+  const v = (iso, quote = 'Project due December 4, 2026') =>
+    verifyDate({ quote, iso, identifiers: ['Project'], bounds });
+  assert.equal(v('2026-12-04').ok, true);
+  assert.equal(v('2027-12-04').ok, false); // explicit year disagrees
+  // Jan 4 is a Monday in 2027 but a Sunday in 2026 (both within a wide span).
+  const q = 'Day 9 (Mon, Jan 4): Quiz #2';
+  const wide = { min: new Date(Date.UTC(2025, 11, 1)), max: new Date(Date.UTC(2027, 1, 1)) };
+  assert.equal(
+    verifyDate({ quote: q, iso: '2027-01-04', identifiers: ['Quiz #2'], bounds: wide }).ok,
+    true,
+  );
+  assert.equal(
+    verifyDate({ quote: q, iso: '2026-01-04', identifiers: ['Quiz #2'], bounds: wide }).ok,
+    false,
+  );
+});
+
+test('date formats and nearest-date pairing', () => {
+  const v = (quote, iso, id = 'Essay') =>
+    verifyDate({ quote, iso, identifiers: [id], bounds: null }).ok;
+  assert.equal(v('Essay due December 3rd', '2026-12-03'), true);
+  assert.equal(v('Essay due 3 Dec', '2026-12-03'), true);
+  assert.equal(v('Essay due 12/3', '2026-12-03'), true);
+  assert.equal(v('Essay due Dec 30', '2026-12-03'), false);
+  // Two dated items in one passage: each gets the date next to it.
+  const both = 'Quiz 1 on Oct 2. Essay due Oct 9.';
+  assert.equal(v(both, '2026-10-09'), true);
+  assert.equal(v(both, '2026-10-02'), false);
+  assert.equal(v(both, '2026-10-02', 'Quiz 1'), true);
+  // An earlier date in a previous sentence is not a heading: it can't date the next item.
+  assert.equal(v('Quiz 1 on Oct 2. Essay draft review.', '2026-10-02'), false);
+  // A heading date governs items listed well after it (here ~95 chars later).
+  const row =
+    'Day 5 (Tue, Dec 29): 3.6 Matrices with Special Forms, 3.7 LU-Decomposition, 3.8 Partitioned Matrices. MATLAB Chapter 4: Matrix Models';
+  assert.equal(v(row, '2026-12-29', 'MATLAB Chapter 4: Matrix Models'), true);
+  assert.equal(v(row, '2026-12-30', 'MATLAB Chapter 4: Matrix Models'), false);
+  // The real make-up day heading has a comma clause before the colon.
+  const makeup =
+    'Day 8 (Sat, Jan 2, make-up): Chapter 6. Linear Transformations (2): 6.3–6.5 (kernel and range). MATLAB Chapter 5: Applications to Computer Graphics and Signals.';
+  assert.equal(v(makeup, '2027-01-02', 'Linear Transformations (2)'), true);
+  assert.equal(
+    v(makeup, '2027-01-02', 'MATLAB Chapter 5: Applications to Computer Graphics and Signals'),
+    true,
+  );
+  // A later heading's topic is located by its full name, not the earlier "(1)" part.
+  const twoDays =
+    'Day 9 (Mon, Jan 4): Chapter 7. Dimension and Structure (1): 7.1–7.5. Day 10 (Tue, Jan 5): Chapter 7. Dimension and Structure (2): 7.7–7.10';
+  assert.equal(v(twoDays, '2027-01-05', 'Dimension and Structure (2)'), true);
+  assert.equal(v(twoDays, '2027-01-04', 'Dimension and Structure (2)'), false);
+  // No year anywhere in the syllabus: accepted, flagged as an assumed year.
+  assert.equal(
+    verifyDate({
+      quote: 'Essay due Oct 9',
+      iso: '2026-10-09',
+      identifiers: ['Essay'],
+      bounds: null,
+    }).yearAssumed,
+    true,
+  );
+});
+
+test('quote matching: whitespace/dash variants yes, ellipsis stitching no', () => {
+  const src = normalize('MATLAB \tOnramp\ncompletion proof (Chapter 3 Practice 1–2) and more text');
   assert.ok(quoteInSource('MATLAB Onramp completion proof (Chapter 3 Practice 1-2)', src));
   assert.ok(!quoteInSource('MATLAB Onramp final project', src));
+  assert.ok(!quoteInSource('MATLAB Onramp … and more text', src));
+});
+
+test('topic dates verify by title or by section numbers', () => {
+  const out = verifyOutline(
+    {
+      ...fakeModelOutput([]),
+      topics: [
+        {
+          title: 'Diagonalization (2)',
+          reference: 'Sec. 8.6',
+          taughtOn: '2027-01-07',
+          evidence: 'Day 12 (Thu, Jan 7): Quiz #3 (Chapter 7). Chapter 8 (2): 8.6 Singular Value',
+        },
+        {
+          title: 'Vectors',
+          reference: 'Ch. 1 (1.1–1.3)',
+          taughtOn: '2026-12-23', // wrong: taught Dec 22
+          evidence: 'Day 1 (Tue, Dec 22): Course overview. Chapter 1. Vectors (1.1–1.3).',
+        },
+      ],
+    },
+    text,
+  );
+  assert.equal(out.topics[0].taughtOnCheck, 'verified');
+  assert.equal(out.topics[1].taughtOn, null);
+  assert.equal(out.topics[1].suggestedTaughtOn, '2026-12-23');
 });
 
 test('issues survive only when every quote is really in the syllabus', () => {
@@ -127,6 +247,50 @@ test('issues survive only when every quote is really in the syllabus', () => {
     ['Final Exam', 'Quizzes'],
   );
   assert.equal(kept[0].quotes.length, 2);
+});
+
+test('review finding 5: audit drops same-passage, off-item and stitched quotes', () => {
+  const issue = (over) => ({
+    kind: 'contradiction',
+    item: 'Final Exam',
+    summary: 'x',
+    quoteA: 'final exam using MATLAB (Chapters 6–8, MATLAB Chapters 1–6)',
+    quoteB: 'Final Exam on Jan 8: Chapters 6–8 and MATLAB Chapters 5–6',
+    ...over,
+  });
+  const keep = (i) => verifyIssues([i], text).length === 1;
+  assert.equal(keep(issue({})), true);
+  // Same passage twice (or one inside the other) is not a contradiction.
+  assert.equal(
+    keep(issue({ quoteB: 'Final Exam on Jan 8', quoteA: 'Final Exam on Jan 8: Chapters 6–8' })),
+    false,
+  );
+  // A quote that does not mention the item.
+  assert.equal(keep(issue({ quoteB: 'Quizzes may be given without notice.' })), false);
+  // Ellipsis stitching.
+  assert.equal(keep(issue({ quoteB: 'Final Exam on Jan 8 … MATLAB Chapters 1–6' })), false);
+  // Codex's bogus summary: item "Quizzes" but quote B is about "Quiz #1" only.
+  assert.equal(
+    keep({
+      kind: 'contradiction',
+      item: 'Quizzes',
+      summary: 'All quizzes have been cancelled.',
+      quoteA: 'Quizzes may be given without notice.',
+      quoteB: 'Day 4 (Mon, Dec 28): Quiz #1.',
+    }),
+    false,
+  );
+  // The real issues Flash-Lite produced still pass.
+  assert.equal(
+    keep({
+      kind: 'contradiction',
+      item: 'Midterm Exam',
+      summary: 'x',
+      quoteA: 'an online midterm exam (Chapters 1–4, MATLAB Chapters 1–4)',
+      quoteB: 'Midterm Exam 1 (LearnUs quiz) (Sections 1-2, MATLAB Chapters 1–2)',
+    }),
+    true,
+  );
 });
 
 test('non-PDF bytes are rejected', () => {

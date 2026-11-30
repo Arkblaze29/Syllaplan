@@ -1,0 +1,462 @@
+{
+  "file": {
+    "name": "Linear Algebra — UIC2303-11 (Yonsei WAY 2026).pdf",
+    "pageCount": 4,
+    "characters": 9279
+  },
+  "quality": {
+    "level": "good",
+    "score": 100,
+    "issues": [],
+    "stats": {
+      "characters": 7820,
+      "tokens": 1401,
+      "wordTokenRatio": 0.919,
+      "junkRatio": 0,
+      "gluedRatio": 0
+    }
+  },
+  "outline": {
+    "course": {
+      "title": "LINEAR ALGEBRA",
+      "code": "UIC2303-11",
+      "endDate": "2027-01-08",
+      "institution": "YONSEI",
+      "instructor": null,
+      "meetingTime": "Mon–Fri 09:30–12:25",
+      "startDate": "2026-12-22",
+      "term": "Winter 2026-2027",
+      "timezone": null
+    },
+    "sessions": [
+      {
+        "date": "2026-12-22",
+        "label": "Day 1"
+      },
+      {
+        "date": "2026-12-23",
+        "label": "Day 2"
+      },
+      {
+        "date": "2026-12-24",
+        "label": "Day 3"
+      },
+      {
+        "date": "2026-12-28",
+        "label": "Day 4"
+      },
+      {
+        "date": "2026-12-29",
+        "label": "Day 5"
+      },
+      {
+        "date": "2026-12-30",
+        "label": "Day 6"
+      },
+      {
+        "date": "2026-12-31",
+        "label": "Day 7"
+      },
+      {
+        "date": "2027-01-02",
+        "label": "Day 8"
+      },
+      {
+        "date": "2027-01-04",
+        "label": "Day 9"
+      },
+      {
+        "date": "2027-01-05",
+        "label": "Day 10"
+      },
+      {
+        "date": "2027-01-06",
+        "label": "Day 11"
+      },
+      {
+        "date": "2027-01-07",
+        "label": "Day 12"
+      },
+      {
+        "date": "2027-01-08",
+        "label": "Day 13"
+      }
+    ],
+    "topics": [
+      {
+        "id": "ba5133b9-db25-472d-8813-844b9c98772a",
+        "title": "Vectors",
+        "track": null,
+        "reference": "1.1–1.3",
+        "subtopics": [],
+        "taughtOn": "2026-12-22",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 1 (Tue, Dec 22): Course overview. Chapter 1. Vectors (1.1–1.3).",
+        "evidenceFound": true
+      },
+      {
+        "id": "2480c147-3506-4eb6-ad30-90f72579e7a1",
+        "title": "Vectors and Matrices",
+        "track": "MATLAB",
+        "reference": "MATLAB Ch. 1",
+        "subtopics": [],
+        "taughtOn": "2026-12-22",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 1 (Tue, Dec 22): Course overview. Chapter 1. Vectors (1.1–1.3). MATLAB Chapter 1: Vectors and Matrices.",
+        "evidenceFound": true
+      },
+      {
+        "id": "908d5071-cc92-4eb1-89cd-0896b02e6a64",
+        "title": "Systems of Linear Equations",
+        "track": null,
+        "reference": "2.1–2.3",
+        "subtopics": [],
+        "taughtOn": "2026-12-23",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 2 (Wed, Dec 23): Chapter 2. Systems of Linear Equations (2.1–2.3).",
+        "evidenceFound": true
+      },
+      {
+        "id": "ed71d021-1195-474b-ad5d-e35ad4e391fd",
+        "title": "Vectors and Matrices (II)",
+        "track": "MATLAB",
+        "reference": "MATLAB Ch. 2",
+        "subtopics": [],
+        "taughtOn": "2026-12-23",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 2 (Wed, Dec 23): Chapter 2. Systems of Linear Equations (2.1–2.3). MATLAB Chapter 2: Vectors and Matrices (II).",
+        "evidenceFound": true
+      },
+      {
+        "id": "460a6145-5f3b-43fe-98bb-4065bb7113b8",
+        "title": "Matrices and Matrix Algebra",
+        "track": null,
+        "reference": "3.1–3.3",
+        "subtopics": [],
+        "taughtOn": "2026-12-24",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 3 (Thu, Dec 24): Chapter 3. Matrices and Matrix Algebra (1): 3.1–3.3.",
+        "evidenceFound": true
+      },
+      {
+        "id": "dd81c89c-c02a-46bc-9c5d-88d2ad829b3c",
+        "title": "Matrix Solution to Linear Systems",
+        "track": "MATLAB",
+        "reference": "MATLAB Ch. 3",
+        "subtopics": [],
+        "taughtOn": "2026-12-24",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 3 (Thu, Dec 24): Chapter 3. Matrices and Matrix Algebra (1): 3.1–3.3. MATLAB Chapter 3: Matrix Solution to Linear Systems.",
+        "evidenceFound": true
+      },
+      {
+        "id": "1e9ec2ae-5d34-47a8-9389-bbab233c0dc6",
+        "title": "Subspaces and Linear Independence and Geometry of Linear Systems",
+        "track": null,
+        "reference": "3.4, 3.5",
+        "subtopics": ["Subspaces", "Linear Independence", "Geometry of Linear Systems"],
+        "taughtOn": "2026-12-28",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 4 (Mon, Dec 28): Quiz #1. Chapter 3. Matrices and Matrix Algebra (2): 3.4 Subspaces and Linear Independence, 3.5 Geometry of Linear Systems.",
+        "evidenceFound": true
+      },
+      {
+        "id": "21de9662-7f19-4e8d-95a1-df61e340335f",
+        "title": "Matrices with Special Forms, LU-Decomposition, and Partitioned Matrices",
+        "track": null,
+        "reference": "3.6–3.8",
+        "subtopics": ["Matrices with Special Forms", "LU-Decomposition", "Partitioned Matrices"],
+        "taughtOn": "2026-12-29",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 5 (Tue, Dec 29): 3.6 Matrices with Special Forms, 3.7 LU-Decomposition, 3.8 Partitioned Matrices.",
+        "evidenceFound": true
+      },
+      {
+        "id": "1207496e-591d-49fd-9d11-2bb0ebefa807",
+        "title": "Matrix Models",
+        "track": "MATLAB",
+        "reference": "MATLAB Ch. 4",
+        "subtopics": ["difference equations", "Leontief model"],
+        "taughtOn": "2026-12-29",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 5 (Tue, Dec 29): 3.6 Matrices with Special Forms, 3.7 LU-Decomposition, 3.8 Partitioned Matrices. MATLAB Chapter 4: Matrix Models (difference equations, Leontief model).",
+        "evidenceFound": true
+      },
+      {
+        "id": "af4928ef-13b0-48a7-87af-b5b8c9b3688f",
+        "title": "Determinants",
+        "track": null,
+        "reference": "4.1, 4.2, 4.4",
+        "subtopics": [],
+        "taughtOn": "2026-12-30",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 6 (Wed, Dec 30): Chapter 4. Determinants (4.1, 4.2, 4.4). Midterm review.",
+        "evidenceFound": true
+      },
+      {
+        "id": "ef356097-f94b-4739-b319-57db6f2dafbc",
+        "title": "Linear Transformations",
+        "track": null,
+        "reference": "6.1–6.2",
+        "subtopics": [],
+        "taughtOn": "2026-12-31",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 7 (Thu, Dec 31): Chapter 6. Linear Transformations (1): 6.1–6.2.",
+        "evidenceFound": true
+      },
+      {
+        "id": "64b71506-7253-44f6-a473-7c490f223bc8",
+        "title": "Linear Transformations",
+        "track": null,
+        "reference": "6.3–6.5",
+        "subtopics": ["kernel and range", "composition and invertibility", "computer graphics"],
+        "taughtOn": "2027-01-02",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 8 (Sat, Jan 2, make-up): Chapter 6. Linear Transformations (2): 6.3–6.5 (kernel and range, composition and invertibility, computer graphics).",
+        "evidenceFound": true
+      },
+      {
+        "id": "5e3837ed-908b-4f8c-b393-62b62b156dc9",
+        "title": "Applications to Computer Graphics and Signals",
+        "track": "MATLAB",
+        "reference": "MATLAB Ch. 5",
+        "subtopics": [],
+        "taughtOn": "2027-01-02",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 8 (Sat, Jan 2, make-up): Chapter 6. Linear Transformations (2): 6.3–6.5 (kernel and range, composition and invertibility, computer graphics). MATLAB Chapter 5: Applications to Computer Graphics and Signals.",
+        "evidenceFound": true
+      },
+      {
+        "id": "b108adbc-9ada-41cc-ab99-c4c82a4eae06",
+        "title": "Dimension and Structure",
+        "track": null,
+        "reference": "7.1–7.5",
+        "subtopics": ["basis and dimension", "fundamental spaces", "dimension and rank theorems"],
+        "taughtOn": "2027-01-04",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 9 (Mon, Jan 4): Quiz #2 (Chapter 6). Chapter 7. Dimension and Structure (1): 7.1–7.5 (basis and dimension, fundamental spaces, dimension and rank theorems).",
+        "evidenceFound": true
+      },
+      {
+        "id": "7f170154-0b46-412f-acdc-ce050fce2eaa",
+        "title": "Dimension and Structure",
+        "track": null,
+        "reference": "7.7–7.10",
+        "subtopics": ["projection theorem", "least squares", "Gram–Schmidt", "QR-decomposition"],
+        "taughtOn": "2027-01-05",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 10 (Tue, Jan 5): Chapter 7. Dimension and Structure (2): 7.7–7.10 (projection theorem, least squares, Gram–Schmidt, QR-decomposition).",
+        "evidenceFound": true
+      },
+      {
+        "id": "f6f4ed99-b2d5-425f-b291-71b8ac01b730",
+        "title": "Diagonalization",
+        "track": null,
+        "reference": "8.2–8.5",
+        "subtopics": [
+          "similarity",
+          "orthogonal diagonalization",
+          "quadratic forms",
+          "optimization"
+        ],
+        "taughtOn": "2027-01-06",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 11 (Wed, Jan 6): Chapter 8. Diagonalization (1): 8.2–8.5 (similarity, orthogonal diagonalization, quadratic forms, optimization).",
+        "evidenceFound": true
+      },
+      {
+        "id": "24e98457-766e-454b-84cd-1143186d0daa",
+        "title": "Applications to Markov Chains",
+        "track": "MATLAB",
+        "reference": "MATLAB Ch. 6",
+        "subtopics": [],
+        "taughtOn": "2027-01-06",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 11 (Wed, Jan 6): Chapter 8. Diagonalization (1): 8.2–8.5 (similarity, orthogonal diagonalization, quadratic forms, optimization). MATLAB Chapter 6: Applications to Markov Chains.",
+        "evidenceFound": true
+      },
+      {
+        "id": "4d264c8d-3feb-4551-9e65-e155100ddea2",
+        "title": "Singular Value Decomposition",
+        "track": null,
+        "reference": "8.6",
+        "subtopics": ["data compression and image processing"],
+        "taughtOn": "2027-01-07",
+        "taughtOnCheck": "verified",
+        "evidence": "Day 12 (Thu, Jan 7): Quiz #3 (Chapter 7). Chapter 8 (2): 8.6 Singular Value Decomposition, data compression and image processing; MATLAB Exercises 1–2. Final review.",
+        "evidenceFound": true
+      }
+    ],
+    "assessments": [
+      {
+        "id": "5ada6433-1636-4215-83cb-49632f56a55d",
+        "name": "MATLAB Onramp completion proof",
+        "kind": "assignment",
+        "date": "2026-12-28",
+        "dateText": "due Dec 28",
+        "weight": null,
+        "gradingCategory": "Others",
+        "coverage": null,
+        "evidence": "MATLAB Onramp completion proof (PDF upload), due Dec 28.",
+        "evidenceFound": true,
+        "dateCheck": "verified"
+      },
+      {
+        "id": "790a63f7-5b8f-46a6-b61b-ad779137ffa5",
+        "name": "Midterm Exam 1",
+        "kind": "midterm",
+        "date": null,
+        "dateText": "Week 1",
+        "weight": null,
+        "gradingCategory": "Midterm",
+        "coverage": "Sections 1-2, MATLAB Chapters 1–2",
+        "evidence": "Midterm Exam 1 (LearnUs quiz) (Sections 1-2, MATLAB Chapters 1–2)",
+        "evidenceFound": true,
+        "dateCheck": "none"
+      },
+      {
+        "id": "95932094-17fc-490a-9e9f-34249c32ff91",
+        "name": "Quiz #1",
+        "kind": "quiz",
+        "date": "2026-12-28",
+        "dateText": "Mon, Dec 28",
+        "weight": null,
+        "gradingCategory": "Quiz",
+        "coverage": null,
+        "evidence": "Day 4 (Mon, Dec 28): Quiz #1.",
+        "evidenceFound": true,
+        "dateCheck": "verified"
+      },
+      {
+        "id": "a04b163f-3c22-4e9e-afbb-48cdf4a4be7b",
+        "name": "Midterm Exam 2",
+        "kind": "midterm",
+        "date": null,
+        "dateText": "Week 2",
+        "weight": null,
+        "gradingCategory": "Midterm",
+        "coverage": "Chapters 3–4 and MATLAB Chapters 3–4",
+        "evidence": "Midterm Exam 2 (LearnUs quiz): Chapters 3–4 and MATLAB Chapters 3–4.",
+        "evidenceFound": true,
+        "dateCheck": "none"
+      },
+      {
+        "id": "c3a7a1c1-6971-4e75-a37f-53e989db6c67",
+        "name": "Quiz #2",
+        "kind": "quiz",
+        "date": "2027-01-04",
+        "dateText": "Mon, Jan 4",
+        "weight": null,
+        "gradingCategory": "Quiz",
+        "coverage": "Chapter 6",
+        "evidence": "Day 9 (Mon, Jan 4): Quiz #2 (Chapter 6).",
+        "evidenceFound": true,
+        "dateCheck": "verified"
+      },
+      {
+        "id": "44f5ecd9-d42d-484c-b5e3-aaf34ccafdfa",
+        "name": "Quiz #3",
+        "kind": "quiz",
+        "date": "2027-01-07",
+        "dateText": "Thu, Jan 7",
+        "weight": null,
+        "gradingCategory": "Quiz",
+        "coverage": "Chapter 7",
+        "evidence": "Day 12 (Thu, Jan 7): Quiz #3 (Chapter 7).",
+        "evidenceFound": true,
+        "dateCheck": "verified"
+      },
+      {
+        "id": "0fd7e064-8331-49e5-bcba-8b5ce3607dab",
+        "name": "Mandrill image of rank 44",
+        "kind": "assignment",
+        "date": "2027-01-08",
+        "dateText": "due Jan 8",
+        "weight": null,
+        "gradingCategory": "Others",
+        "coverage": "Chapter 8 MATLAB Exercise 2",
+        "evidence": "Mandrill image of rank 44 (Chapter 8 MATLAB Exercise 2), due Jan 8.",
+        "evidenceFound": true,
+        "dateCheck": "verified"
+      },
+      {
+        "id": "ef084383-13ff-4159-8979-4d524bff6c67",
+        "name": "Final Exam",
+        "kind": "final",
+        "date": "2027-01-08",
+        "dateText": "Jan 8",
+        "weight": null,
+        "gradingCategory": "Final Exam",
+        "coverage": "Chapters 6–8 and MATLAB Chapters 5–6",
+        "evidence": "Final Exam on Jan 8: Chapters 6–8 and MATLAB Chapters 5–6, open book using MATLAB.",
+        "evidenceFound": true,
+        "dateCheck": "verified"
+      }
+    ],
+    "grading": [
+      {
+        "id": "ac8fe2ee-19c3-419f-b54a-8f5fdb3dd209",
+        "component": "Midterm",
+        "weight": 30
+      },
+      {
+        "id": "33958a4b-6f64-42c2-a562-570670c1fb8c",
+        "component": "Final Exam",
+        "weight": 30
+      },
+      {
+        "id": "05a05b9b-c115-40bb-bc55-93ad5717e515",
+        "component": "Quiz",
+        "weight": 20
+      },
+      {
+        "id": "8206d15b-e22e-40f7-9234-e31ecd7e4bc7",
+        "component": "Attendance",
+        "weight": 10
+      },
+      {
+        "id": "57e6ad8f-d9c1-4d58-98b1-94120b11a194",
+        "component": "Others",
+        "weight": 10
+      }
+    ],
+    "notes": [],
+    "checks": {
+      "truncated": false,
+      "gradingTotal": 100,
+      "undatedAssessments": 2,
+      "unverifiedDates": 0,
+      "missingEvidence": 0,
+      "issuesChecked": true
+    },
+    "issues": [
+      {
+        "kind": "contradiction",
+        "item": "Midterm Exam",
+        "summary": "The course requirements specify one online midterm exam, while the weekly schedule lists Midterm Exam 1 in Week 1 and Midterm Exam 2 in Week 2.",
+        "quotes": [
+          "Assessment: three in-class quizzes, an online midterm exam (Chapters 1–4, MATLAB Chapters 1–4), and an in-class open-book final exam",
+          "Midterm Exam 1 (LearnUs quiz) (Sections 1-2, MATLAB Chapters 1–2)"
+        ]
+      },
+      {
+        "kind": "contradiction",
+        "item": "Final Exam coverage",
+        "summary": "The course requirements state the final exam covers Chapters 6–8 and MATLAB Chapters 1–6, while the weekly schedule lists it as covering Chapters 6–8 and MATLAB Chapters 5–6.",
+        "quotes": [
+          "an in-class open-book final exam using MATLAB (Chapters 6–8, MATLAB Chapters 1–6).",
+          "Final Exam on Jan 8: Chapters 6–8 and MATLAB Chapters 5–6, open book using MATLAB."
+        ]
+      },
+      {
+        "kind": "caveat",
+        "item": "Quizzes",
+        "summary": "Quizzes may be given without notice according to the preparation policy.",
+        "quotes": ["Quizzes may be given without notice."]
+      }
+    ]
+  },
+  "model": "gemini-3.5-flash-lite",
+  "sample": true,
+  "savedAt": "2026-11-30"
+}

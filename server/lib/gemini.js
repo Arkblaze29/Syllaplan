@@ -1,10 +1,14 @@
 import { GoogleGenAI, ApiError } from '@google/genai';
 
-export const MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-// Used only when the primary model is overloaded (429/503) after its retries.
-export const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.7-flash';
+export const MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+// Used only when the primary model is overloaded or out of quota (separate quota).
+export const FALLBACK_MODEL = process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite';
 
-const REQUEST_TIMEOUT_MS = 90_000;
+/** Default overall budget for one operation, across all attempts and models. */
+const DEFAULT_DEADLINE_MS = 60_000;
+/** Don't start a new attempt with less time than this left. */
+const MIN_ATTEMPT_MS = 8_000;
+const ATTEMPTS_PER_MODEL = 2;
 
 export class LlmError extends Error {
   constructor(message, status = 502) {
@@ -22,19 +26,27 @@ function getClient() {
       500,
     );
   }
-  // Per-request timeout (ms): a hung call must fail and fall through to retry/fallback.
-  client ??= new GoogleGenAI({ apiKey, httpOptions: { timeout: REQUEST_TIMEOUT_MS } });
+  client ??= new GoogleGenAI({ apiKey });
   return client;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const statusOf = (err) => (err instanceof ApiError ? err.status : 0);
+const isTimeout = (err) =>
+  ['AbortError', 'TimeoutError'].includes(err?.name) || /abort|timed? ?out/i.test(err?.message);
+const isDailyQuota = (err) => statusOf(err) === 429 && /per ?day/i.test(err.message);
+
+/** Log only non-sensitive fields: never request objects or headers. */
+function logFailure(model, attempt, err) {
+  const what = statusOf(err) || (isTimeout(err) ? 'timeout' : err?.name || 'error');
+  console.warn(`[gemini] ${model} attempt ${attempt} failed (${what})`);
+}
 
 /** Errors that retrying will not fix: surface them immediately. */
 function fatal(err, model) {
   const status = statusOf(err);
   if (![400, 401, 403, 404].includes(status)) return null;
-  console.error('[gemini]', model, err.message);
+  console.error(`[gemini] ${model} rejected the request (${status})`);
   if (status === 404) {
     return new LlmError(`The Gemini model "${model}" is not available to this API key.`, 502);
   }
@@ -48,16 +60,26 @@ function fatal(err, model) {
 
 /**
  * Call Gemini with a response schema and return { data, model }.
- * Retries transient failures (429 / 5xx / malformed JSON) with backoff, then
- * falls back to FALLBACK_MODEL if the primary model stays overloaded.
+ * Everything — every attempt on every model, plus backoff — fits in `deadlineMs`.
+ * Transient failures (429 / 5xx / timeout / malformed JSON) are retried briefly,
+ * then the fallback model is tried. A daily-quota 429 skips straight to the fallback.
  */
-export async function generateJson({ system, prompt, schema, temperature = 0, attempts = 3 }) {
+export async function generateJson({
+  system,
+  prompt,
+  schema,
+  temperature = 0,
+  deadlineMs = DEFAULT_DEADLINE_MS,
+}) {
   const ai = getClient();
   const models = [...new Set([MODEL, FALLBACK_MODEL].filter(Boolean))];
+  const deadline = Date.now() + deadlineMs;
+  const remaining = () => deadline - Date.now();
   let lastErr;
 
-  for (const model of models) {
-    for (let i = 0; i < attempts; i++) {
+  outer: for (const model of models) {
+    for (let i = 0; i < ATTEMPTS_PER_MODEL; i++) {
+      if (remaining() < MIN_ATTEMPT_MS) break outer;
       try {
         const response = await ai.models.generateContent({
           model,
@@ -67,6 +89,7 @@ export async function generateJson({ system, prompt, schema, temperature = 0, at
             temperature,
             responseMimeType: 'application/json',
             responseSchema: schema,
+            abortSignal: AbortSignal.timeout(remaining()),
           },
         });
         return { data: JSON.parse(response.text), model };
@@ -74,28 +97,32 @@ export async function generateJson({ system, prompt, schema, temperature = 0, at
         lastErr = err;
         const stop = fatal(err, model);
         if (stop) throw stop;
+        logFailure(model, i + 1, err);
         const status = statusOf(err);
-        // A daily quota will not reset within our backoff window: skip to the next model.
-        const dailyQuota = status === 429 && /per ?day/i.test(err.message);
+        if (isDailyQuota(err)) break; // next model
         const retryable =
-          !dailyQuota && (status === 429 || status >= 500 || err instanceof SyntaxError);
-        console.warn(`[gemini] ${model} attempt ${i + 1} failed (${status || err.name})`);
+          status === 429 || status >= 500 || isTimeout(err) || err instanceof SyntaxError;
         if (!retryable) break;
-        if (i < attempts - 1) await sleep(2000 * 2 ** i);
+        if (i < ATTEMPTS_PER_MODEL - 1) await sleep(Math.min(1500 * 2 ** i, remaining()));
       }
     }
   }
 
-  console.error('[gemini]', lastErr);
   const status = statusOf(lastErr);
-  const quota = status === 429 && /per ?day/i.test(lastErr.message);
-  const overloaded = [429, 503].includes(status);
-  throw new LlmError(
-    quota
-      ? 'This demo has used up its daily AI quota. Please try again tomorrow.'
-      : overloaded
-        ? 'The AI service is overloaded right now. Please try again in a minute.'
-        : 'The AI service failed to respond. Please try again.',
-    overloaded ? 503 : 502,
-  );
+  if (!lastErr || isTimeout(lastErr) || status === 504) {
+    throw new LlmError(
+      'The AI took too long to respond. It may be busy — please try again in a minute.',
+      504,
+    );
+  }
+  if (isDailyQuota(lastErr)) {
+    throw new LlmError('This app has used up its daily AI quota. Please try again tomorrow.', 503);
+  }
+  if (status === 429 || status === 503) {
+    throw new LlmError(
+      'The AI service is overloaded right now. Please try again in a minute.',
+      503,
+    );
+  }
+  throw new LlmError('The AI service failed to respond. Please try again.', 502);
 }

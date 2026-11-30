@@ -24,6 +24,7 @@ export default function OutlineEditor({ outline, onChange }) {
   const dated = assessments.filter((a) => a.date).sort((a, b) => a.date.localeCompare(b.date));
   const undated = assessments.filter((a) => !a.date);
   const gradingTotal = grading.reduce((s, g) => s + (Number(g.weight) || 0), 0);
+  const categories = grading.map((g) => g.component).filter(Boolean);
 
   return (
     <div className="outline">
@@ -72,6 +73,7 @@ export default function OutlineEditor({ outline, onChange }) {
             <AssessmentRow
               key={a.id}
               a={a}
+              categories={categories}
               onChange={(p) => updateIn('assessments', a.id, p)}
               onRemove={() => removeIn('assessments', a.id)}
             />
@@ -88,6 +90,7 @@ export default function OutlineEditor({ outline, onChange }) {
                 <AssessmentRow
                   key={a.id}
                   a={a}
+                  categories={categories}
                   onChange={(p) => updateIn('assessments', a.id, p)}
                   onRemove={() => removeIn('assessments', a.id)}
                 />
@@ -117,59 +120,15 @@ export default function OutlineEditor({ outline, onChange }) {
         </div>
         <ol className="rows topics">
           {topics.map((t, i) => (
-            <li key={t.id} className="row">
-              <span className="num">{i + 1}</span>
-              <div className="row-main">
-                <div className="row-fields">
-                  <input
-                    className="grow"
-                    aria-label="Topic title"
-                    value={t.title}
-                    onChange={(e) => updateIn('topics', t.id, { title: e.target.value })}
-                  />
-                  <input
-                    className="ref"
-                    aria-label="Chapter reference"
-                    placeholder="Ch. / section"
-                    value={t.reference ?? ''}
-                    onChange={(e) =>
-                      updateIn('topics', t.id, { reference: e.target.value || null })
-                    }
-                  />
-                </div>
-                {(t.subtopics?.length > 0 || t.taughtOn) && (
-                  <p className="meta">
-                    {t.taughtOn && <span className="pill">Taught {formatDate(t.taughtOn)}</span>}
-                    {t.subtopics?.join(' · ')}
-                  </p>
-                )}
-              </div>
-              <div className="row-actions">
-                <button
-                  className="icon"
-                  aria-label="Move up"
-                  disabled={i === 0}
-                  onClick={() => set({ topics: move(topics, i, i - 1) })}
-                >
-                  ↑
-                </button>
-                <button
-                  className="icon"
-                  aria-label="Move down"
-                  disabled={i === topics.length - 1}
-                  onClick={() => set({ topics: move(topics, i, i + 1) })}
-                >
-                  ↓
-                </button>
-                <button
-                  className="icon"
-                  aria-label="Remove topic"
-                  onClick={() => removeIn('topics', t.id)}
-                >
-                  ✕
-                </button>
-              </div>
-            </li>
+            <TopicRow
+              key={t.id}
+              t={t}
+              n={i + 1}
+              onChange={(p) => updateIn('topics', t.id, p)}
+              onRemove={() => removeIn('topics', t.id)}
+              onUp={i > 0 ? () => set({ topics: move(topics, i, i - 1) }) : null}
+              onDown={i < topics.length - 1 ? () => set({ topics: move(topics, i, i + 1) }) : null}
+            />
           ))}
         </ol>
       </div>
@@ -231,7 +190,89 @@ export default function OutlineEditor({ outline, onChange }) {
   );
 }
 
-function AssessmentRow({ a, onChange, onRemove }) {
+const SUBTOPIC_SEP = ' · ';
+
+function TopicRow({ t, n, onChange, onRemove, onUp, onDown }) {
+  return (
+    <li className="row topic">
+      <span className="num">{n}</span>
+      <div className="row-main">
+        <div className="row-fields">
+          {t.track && <span className="pill track">{t.track}</span>}
+          <input
+            className="grow"
+            aria-label="Topic title"
+            value={t.title}
+            onChange={(e) => onChange({ title: e.target.value })}
+          />
+          <input
+            className="ref"
+            aria-label="Chapter reference"
+            placeholder="Ch. / section"
+            value={t.reference ?? ''}
+            onChange={(e) => onChange({ reference: e.target.value || null })}
+          />
+          <input
+            type="date"
+            aria-label="Date taught"
+            title="Date taught"
+            value={t.taughtOn ?? ''}
+            onChange={(e) => onChange({ taughtOn: e.target.value || null, taughtOnCheck: 'user' })}
+          />
+        </div>
+        <input
+          className="subtopics"
+          aria-label="Subtopics"
+          placeholder="Subtopics, separated by ·"
+          value={(t.subtopics ?? []).join(SUBTOPIC_SEP)}
+          onChange={(e) =>
+            onChange({
+              subtopics: e.target.value
+                .split(/\s*[·;]\s*/)
+                .filter((s, i, all) => s || i === all.length - 1),
+            })
+          }
+        />
+        <p className="meta">
+          {t.taughtOn ? (
+            <span className={`pill ${t.taughtOnCheck === 'verified' ? 'ok' : ''}`}>
+              Taught {formatDate(t.taughtOn)}
+              {t.taughtOnCheck === 'verified' && ' · found in syllabus'}
+              {t.taughtOnCheck === 'user' && ' · set by you'}
+            </span>
+          ) : (
+            <span className="pill">No class date</span>
+          )}
+        </p>
+        {!t.taughtOn && t.suggestedTaughtOn && (
+          <p className="suggest">
+            AI guessed <strong>{formatDate(t.suggestedTaughtOn)}</strong>, but {t.taughtOnReason},
+            so we didn&rsquo;t use it.{' '}
+            <button
+              className="link"
+              onClick={() => onChange({ taughtOn: t.suggestedTaughtOn, taughtOnCheck: 'user' })}
+            >
+              Use it anyway
+            </button>
+          </p>
+        )}
+      </div>
+      <div className="row-actions">
+        <button className="icon" aria-label="Move up" disabled={!onUp} onClick={onUp}>
+          ↑
+        </button>
+        <button className="icon" aria-label="Move down" disabled={!onDown} onClick={onDown}>
+          ↓
+        </button>
+        <button className="icon" aria-label="Remove topic" onClick={onRemove}>
+          ✕
+        </button>
+      </div>
+    </li>
+  );
+}
+
+function AssessmentRow({ a, categories, onChange, onRemove }) {
   return (
     <li className={`row assessment${a.date ? '' : ' undated'}`}>
       <div className="row-main">
@@ -273,11 +314,35 @@ function AssessmentRow({ a, onChange, onRemove }) {
           </label>
         </div>
 
+        <div className="row-fields secondary">
+          <input
+            className="grow"
+            aria-label="What it covers"
+            placeholder="What it covers, e.g. Chapters 1–2"
+            value={a.coverage ?? ''}
+            onChange={(e) => onChange({ coverage: e.target.value || null })}
+          />
+          <label className="inline">
+            Counts toward
+            <select
+              aria-label="Grading category"
+              value={a.gradingCategory ?? ''}
+              onChange={(e) => onChange({ gradingCategory: e.target.value || null })}
+            >
+              <option value="">—</option>
+              {[...new Set([...categories, a.gradingCategory].filter(Boolean))].map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         <p className="meta">
           {a.date ? (
             <span className={`pill ${a.dateCheck === 'verified' ? 'ok' : ''}`}>
               {formatDate(a.date)}
               {a.dateCheck === 'verified' && ' · found in syllabus'}
+              {a.yearAssumed && ' (year assumed)'}
               {a.dateCheck === 'user' && ' · set by you'}
             </span>
           ) : (
@@ -285,8 +350,6 @@ function AssessmentRow({ a, onChange, onRemove }) {
               No date{a.dateText ? ` — syllabus says “${a.dateText}”` : ' in syllabus'}
             </span>
           )}
-          {a.gradingCategory && <span className="pill">Counts toward {a.gradingCategory}</span>}
-          {a.coverage && <span>{a.coverage}</span>}
         </p>
 
         {!a.date && a.suggestedDate && (
@@ -324,14 +387,15 @@ function DoubleCheck({ issues, notes }) {
     <div className="card doublecheck">
       <h3>⚠ Worth double-checking</h3>
       <p className="hint">
-        The syllabus disagrees with itself here, or leaves something open. Each point quotes the
-        syllabus word for word — ask your instructor if it matters.
+        AI spotted places where the syllabus may disagree with itself or leave something open. The
+        quotes below were found word for word in your syllabus; the reading of them is the
+        AI&rsquo;s, so check with your instructor if it matters.
       </p>
       <ul className="issues">
         {issues.map((i) => (
           <li key={i.summary} className={i.kind}>
             <span className={`pill ${i.kind === 'contradiction' ? 'warn' : ''}`}>
-              {i.kind === 'contradiction' ? 'Contradiction' : 'Heads-up'}
+              {i.kind === 'contradiction' ? 'Possible inconsistency' : 'Heads-up'}
             </span>{' '}
             <strong>{i.item}:</strong> {i.summary}
             <div className={`quotes n${i.quotes.length}`}>

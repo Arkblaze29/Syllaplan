@@ -57,27 +57,47 @@ Method:
 4. Also report caveats: assessments with no date, quizzes that may be unannounced, and similar warnings.
 
 Rules:
-- quoteA and quoteB must be copied exactly from the text (whitespace may be normalised). Keep them short but include the conflicting words.
+- quoteA and quoteB must each be ONE continuous passage copied exactly from the text (whitespace may be normalised; never use "..." or "…"). They must be two different places in the text, each must contain the item's name or a word of it (e.g. "midterm", "final", "onramp"), and each must include the conflicting words.
 - Report only real differences. Do not report things that agree. Do not speculate.`;
 
-export async function findIssues(text) {
+export async function findIssues(text, { deadlineMs = 45_000 } = {}) {
   const { data } = await generateJson({
     system: SYSTEM,
     prompt: `Syllabus text:\n"""\n${text}\n"""`,
     schema: SCHEMA,
+    deadlineMs,
   });
   return verifyIssues(data.issues ?? [], text);
 }
 
+/** Word stems (first 5 letters) of the item's distinctive words, e.g. "quizzes" → "quizz". */
+const stems = (s) =>
+  (normalize(s).match(/\p{L}{4,}/gu) ?? []).map((w) => w.slice(0, 5)).filter(Boolean);
+
+/**
+ * What the server can check: each quote is a contiguous passage of the syllabus,
+ * a contradiction cites two different passages, and each quote mentions the item.
+ * What it cannot check is the AI's reading of them, so the UI labels these as
+ * possible inconsistencies, not verified ones.
+ */
 export function verifyIssues(issues, sourceText) {
   const norm = normalize(sourceText);
   const seen = new Set();
   const kept = [];
   for (const i of issues) {
-    const okA = quoteInSource(i.quoteA, norm);
-    const okB = i.kind === 'caveat' ? true : Boolean(i.quoteB) && quoteInSource(i.quoteB, norm);
-    if (!okA || !okB) {
-      console.warn('[consistency] dropped issue with unverifiable quote:', i.summary);
+    const quotes = i.kind === 'contradiction' ? [i.quoteA, i.quoteB] : [i.quoteA];
+    const itemStems = stems(i.item);
+    const problem = !quotes.every((q) => q && quoteInSource(q, norm))
+      ? 'quote not found in syllabus'
+      : i.kind === 'contradiction' &&
+          (normalize(i.quoteA).includes(normalize(i.quoteB)) ||
+            normalize(i.quoteB).includes(normalize(i.quoteA)))
+        ? 'both quotes are the same passage'
+        : itemStems.length && !quotes.every((q) => itemStems.some((s) => normalize(q).includes(s)))
+          ? 'a quote does not mention the item'
+          : null;
+    if (problem) {
+      console.warn(`[consistency] dropped issue (${problem}): ${i.item}`);
       continue;
     }
     const key = normalize(i.summary);
@@ -87,7 +107,7 @@ export function verifyIssues(issues, sourceText) {
       kind: i.kind,
       item: i.item,
       summary: i.summary,
-      quotes: [i.quoteA, i.kind === 'contradiction' ? i.quoteB : null].filter(Boolean),
+      quotes: quotes.filter(Boolean),
     });
   }
   // Contradictions first: they are what the student most needs to check.

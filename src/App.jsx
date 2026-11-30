@@ -1,23 +1,35 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Upload from './components/Upload.jsx';
 import QualityBanner from './components/QualityBanner.jsx';
 import OutlineEditor from './components/OutlineEditor.jsx';
-import { extractDemo, extractFromFile } from './api.js';
+import { extractFromFile } from './api.js';
 import { usePersistentState } from './usePersistentState.js';
 
 export default function App() {
-  // { file, quality, outline, model } as returned by /api/extract
-  const [result, setResult] = usePersistentState('syllaplan:extraction:v1', null);
+  // { file, quality, outline, model, sample? } as returned by /api/extract
+  const [result, setResult] = usePersistentState('syllaplan:extraction:v2', null);
   const [status, setStatus] = useState({ busy: false, error: null, label: '' });
+  const inflight = useRef(null);
 
-  async function run(label, fn) {
-    setStatus({ busy: true, error: null, label });
+  async function upload(file) {
+    const ctrl = new AbortController();
+    inflight.current = ctrl;
+    setStatus({ busy: true, error: null, label: `Reading ${file.name}…` });
     try {
-      setResult(await fn());
+      setResult(await extractFromFile(file, ctrl.signal));
       setStatus({ busy: false, error: null, label: '' });
     } catch (err) {
-      setStatus({ busy: false, error: err.message, label: '' });
+      setStatus({ busy: false, error: ctrl.signal.aborted ? null : err.message, label: '' });
+    } finally {
+      inflight.current = null;
     }
+  }
+
+  // The built-in demo is a saved, reviewed extraction: instant, and no AI quota used.
+  async function loadDemo() {
+    const { default: demo } = await import('../demo/extraction.json');
+    setResult(structuredClone(demo));
+    setStatus({ busy: false, error: null, label: '' });
   }
 
   const setOutline = (outline) => setResult((r) => ({ ...r, outline }));
@@ -53,9 +65,17 @@ export default function App() {
             busyLabel={status.label}
             error={status.error}
             file={result?.file}
-            onFile={(f) => run(`Reading ${f.name}…`, () => extractFromFile(f))}
-            onDemo={() => run('Reading the demo syllabus…', extractDemo)}
+            onFile={upload}
+            onDemo={loadDemo}
+            onCancel={() => inflight.current?.abort()}
           />
+          {result?.sample && (
+            <p className="alert info small">
+              <strong>Sample result.</strong> This is a saved AI extraction of the demo syllabus,
+              shown instantly so you don&rsquo;t have to wait. Upload your own PDF to see the AI
+              read it live.
+            </p>
+          )}
           {result?.quality && <QualityBanner quality={result.quality} />}
         </section>
 

@@ -3,10 +3,14 @@ import { Type as T } from '@google/genai';
 import { generateJson } from './gemini.js';
 import { findIssues } from './consistency.js';
 import { normalize, quoteInSource } from './text.js';
+import { parseIso, termBounds, verifyDate } from './dates.js';
 
 export { normalize, quoteInSource };
 
 const MAX_CHARS = 60_000;
+/** How long a finished outline waits for a still-running consistency audit. */
+const AUDIT_GRACE_MS = 5_000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const str = (description, nullable = false) => ({ type: T.STRING, description, nullable });
 const isoDate = (description) => str(`${description} Format YYYY-MM-DD, or null.`, true);
@@ -50,9 +54,23 @@ export const OUTLINE_SCHEMA = {
       items: {
         type: T.OBJECT,
         properties: {
-          title: str('Concise topic title, e.g. "Vectors".'),
-          reference: str('Chapter/section reference, e.g. "Ch. 1 (1.1–1.3)".', true),
-          subtopics: { type: T.ARRAY, items: { type: T.STRING }, description: 'Key subtopics.' },
+          title: str(
+            'Short topic name only — no chapter numbers or section lists (those go in reference/subtopics). E.g. "Vectors", "Linear Transformations (2)". For a track topic, the track chapter title, e.g. "MATLAB: Matrix Solution to Linear Systems".',
+          ),
+          track: str(
+            'Null for the main course content. For a separately numbered software/lab track, its name, e.g. "MATLAB".',
+            true,
+          ),
+          reference: str(
+            'This topic\'s own chapter/section numbers from the daily topics column, e.g. "Ch. 1 (1.1–1.3)"; for a track topic "MATLAB Ch. 3". Not textbook references from other columns.',
+            true,
+          ),
+          subtopics: {
+            type: T.ARRAY,
+            items: { type: T.STRING },
+            description:
+              'Key subtopics named in the syllabus, e.g. ["Kernel and range", "Composition and invertibility"]. Empty if none are named.',
+          },
           taughtOn: isoDate('Date this topic is taught, only if the syllabus ties it to a date.'),
           evidence: str(
             'Short verbatim quote that names this topic. If taughtOn is set, start the quote at the day/date label it falls under, e.g. "Day 2 (Wed, Dec 23): Chapter 2. Systems of Linear Equations".',
@@ -120,8 +138,9 @@ The text was machine-extracted from a PDF and has layout damage:
 Rules:
 1. Never invent or guess a date. Set "date" only when the text explicitly ties that item to a specific calendar day (e.g. "Day 4 (Mon, Dec 28): Quiz #1", "due Dec 28", "Final Exam on Jan 8"). If an item only has a week or no timing, date = null and put the stated timing in dateText.
 2. Infer the year of a month/day from the term or week headers (e.g. a winter term from December 2026 to January 2027).
-3. Every "evidence" must be copied verbatim from the provided text (you may normalise whitespace), short, and must include the date words when a date is given.
+3. Every "evidence" must be ONE continuous passage copied verbatim from the provided text (you may normalise whitespace; never use "..." or "…" to skip text). It must contain the item's name as written and, when a date is given, the date words right next to it.
 4. Keep topics in the order the syllabus teaches them. Merge split parts of the same chapter only if the syllabus treats them as one unit; keep parts taught on different days as separate topics. Topics are subject matter only: do not create topics for course overview, review, recitation, Q&A or exam days.
+4a. If the course has a separately numbered software, lab or tool track (e.g. "MATLAB Chapter 3: Matrix Solution to Linear Systems" alongside textbook chapters), list EACH of its chapters as its own topic: track set to the track name, reference like "MATLAB Ch. 3", placed in syllabus order right after the main topic taught the same day, with its own taughtOn and an evidence quote that starts at that day's label and runs through the chapter title.
 4b. Assessments must be complete: include every quiz and exam AND every deliverable with a due date or week that appears anywhere, including inside a schedule's assignments column (submissions, uploads, proofs of completion, named exercises). Routine per-chapter homework may be omitted.
 5. Report a grading component's weight in "grading". Only fill an assessment's own "weight" when that single item has its own percentage (e.g. a final exam that is 30% alone); for one of several quizzes sharing a 20% component, use null and set gradingCategory.
 6. When a topic is taught on a dated class day, set taughtOn to that day and make its evidence quote include the day label with the date.
@@ -129,19 +148,19 @@ Rules:
 
 export async function extractOutline(text) {
   const clipped = text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) : text;
-  // Structure extraction and the consistency audit are independent: run them together.
-  const [{ data, model }, issues] = await Promise.all([
-    generateJson({
-      system: SYSTEM,
-      prompt: `Syllabus text:\n"""\n${clipped}\n"""`,
-      schema: OUTLINE_SCHEMA,
-    }),
-    // The audit is a bonus: if it fails, still return the outline.
-    findIssues(clipped).catch((err) => {
-      console.warn('[consistency] skipped:', err.message);
-      return null;
-    }),
-  ]);
+  // Structure extraction and the consistency audit are independent: start both now.
+  // The audit is a bonus: if it fails or is slow, the outline is returned without it.
+  const audit = findIssues(clipped).catch((err) => {
+    console.warn('[consistency] skipped:', err.message);
+    return null;
+  });
+  const { data, model } = await generateJson({
+    system: SYSTEM,
+    prompt: `Syllabus text:\n"""\n${clipped}\n"""`,
+    schema: OUTLINE_SCHEMA,
+    deadlineMs: 60_000,
+  });
+  const issues = await Promise.race([audit, sleep(AUDIT_GRACE_MS).then(() => null)]);
   const outline = verifyOutline(data, text, { truncated: clipped.length < text.length });
   return {
     ...outline,
@@ -153,103 +172,71 @@ export async function extractOutline(text) {
 
 // ---------- verification: check the model's claims against the source text ----------
 
-const MONTHS = [
-  ['january', 'jan'],
-  ['february', 'feb'],
-  ['march', 'mar'],
-  ['april', 'apr'],
-  ['may', 'may'],
-  ['june', 'jun'],
-  ['july', 'jul'],
-  ['august', 'aug'],
-  ['september', 'sep', 'sept'],
-  ['october', 'oct'],
-  ['november', 'nov'],
-  ['december', 'dec'],
-];
-const WEEKDAYS = [
-  ['sunday', 'sun'],
-  ['monday', 'mon'],
-  ['tuesday', 'tue', 'tues'],
-  ['wednesday', 'wed'],
-  ['thursday', 'thu', 'thur', 'thurs'],
-  ['friday', 'fri'],
-  ['saturday', 'sat'],
-];
-
-function parseIso(iso) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso ?? '');
-  if (!m) return null;
-  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
-  return d.getUTCMonth() === +m[2] - 1 ? d : null;
-}
-
 /**
- * Does `quote` state the calendar day `iso`? Accepts "Dec 28", "December 28",
- * "28 Dec", "12/28". If the quote also names a weekday, it must match too
- * (this catches a wrongly inferred year).
+ * Keep a date only if the quote is a real contiguous passage of the syllabus that
+ * names this item and gives this date next to it. Otherwise demote it to a suggestion.
  */
-export function quoteStatesDate(quote, iso) {
-  const d = parseIso(iso);
-  if (!d) return { ok: false, reason: 'not a valid date' };
-  const q = normalize(quote);
-  const month = MONTHS[d.getUTCMonth()];
-  const day = d.getUTCDate();
-  const mon = `(?:${month.join('|')})\\.?`;
-  const patterns = [
-    new RegExp(`\\b${mon}\\s+0?${day}(?:st|nd|rd|th)?\\b`),
-    new RegExp(`\\b0?${day}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${mon}\\b`),
-    new RegExp(`\\b0?${d.getUTCMonth() + 1}/0?${day}\\b`),
-  ];
-  if (!patterns.some((re) => re.test(q))) {
-    return { ok: false, reason: 'the quoted text does not mention this date' };
+function checkDated({ evidence, date, identifiers }, ctx) {
+  const evidenceFound = quoteInSource(evidence, ctx.normSource);
+  if (!date) return { evidenceFound, date: null, dateCheck: 'none' };
+  const v = evidenceFound
+    ? verifyDate({ quote: evidence, iso: date, identifiers, bounds: ctx.bounds })
+    : { ok: false, reason: 'the quote given for it could not be found in the syllabus text' };
+  if (v.ok) {
+    return {
+      evidenceFound,
+      date,
+      dateCheck: 'verified',
+      ...(v.yearAssumed && { yearAssumed: true }),
+    };
   }
-  const named = WEEKDAYS.findIndex((names) => names.some((n) => new RegExp(`\\b${n}\\b`).test(q)));
-  if (named >= 0 && named !== d.getUTCDay()) {
-    return { ok: false, reason: `the syllabus says ${WEEKDAYS[named][0]}, but ${iso} is not` };
-  }
-  return { ok: true };
-}
-
-function checkDated(item, normSource) {
-  const evidenceFound = quoteInSource(item.evidence, normSource);
-  if (!item.date) return { evidenceFound, date: null, dateCheck: 'none' };
-  const stated = evidenceFound ? quoteStatesDate(item.evidence, item.date) : null;
-  if (stated?.ok) return { evidenceFound, date: item.date, dateCheck: 'verified' };
   return {
     evidenceFound,
     date: null,
-    suggestedDate: item.date,
+    suggestedDate: date,
     dateCheck: 'unverified',
-    dateCheckReason: evidenceFound
-      ? stated.reason
-      : 'the quote given for it could not be found in the syllabus text',
+    dateCheckReason: v.reason,
   };
 }
 
 const clean = (v) => (typeof v === 'string' ? v.trim() || null : (v ?? null));
+/**
+ * A topic reference counts by its numbers only ("Sec. 3.1–3.3" → "3.1 3.3"), and only
+ * when they are specific: a lone "3" would match almost anywhere.
+ */
+const refNumbers = (ref) => {
+  const nums = ref?.match(/\d+(?:\.\d+)?/g) ?? [];
+  return nums.length >= 2 || nums.some((n) => n.includes('.')) ? nums.join(' ') : null;
+};
 
 export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
-  const normSource = normalize(sourceText);
+  const ctx = { normSource: normalize(sourceText), bounds: termBounds(sourceText) };
   const notes = (raw.notes ?? []).map(String).filter(Boolean);
 
   const topics = (raw.topics ?? []).map((t) => {
-    const chk = checkDated({ evidence: t.evidence, date: t.taughtOn }, normSource);
+    const chk = checkDated(
+      { evidence: t.evidence, date: t.taughtOn, identifiers: [t.title, refNumbers(t.reference)] },
+      ctx,
+    );
     return {
       id: randomUUID(),
       title: clean(t.title) ?? 'Untitled topic',
+      track: clean(t.track),
       reference: clean(t.reference),
       subtopics: (t.subtopics ?? []).map(String).filter(Boolean),
       taughtOn: chk.date,
       taughtOnCheck: chk.dateCheck,
-      ...(chk.suggestedDate && { suggestedTaughtOn: chk.suggestedDate }),
+      ...(chk.suggestedDate && {
+        suggestedTaughtOn: chk.suggestedDate,
+        taughtOnReason: chk.dateCheckReason,
+      }),
       evidence: clean(t.evidence),
       evidenceFound: chk.evidenceFound,
     };
   });
 
   const assessments = (raw.assessments ?? []).map((a) => {
-    const chk = checkDated(a, normSource);
+    const chk = checkDated({ evidence: a.evidence, date: a.date, identifiers: [a.name] }, ctx);
     return {
       id: randomUUID(),
       name: clean(a.name) ?? 'Unnamed assessment',
@@ -262,6 +249,7 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
       evidence: clean(a.evidence),
       evidenceFound: chk.evidenceFound,
       dateCheck: chk.dateCheck,
+      ...(chk.yearAssumed && { yearAssumed: true }),
       ...(chk.suggestedDate && {
         suggestedDate: chk.suggestedDate,
         dateCheckReason: chk.dateCheckReason,

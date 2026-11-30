@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 
 const MAX_MB = 10;
 
-export default function Upload({ busy, busyLabel, error, file, onFile, onDemo }) {
+export default function Upload({ busy, busyLabel, error, file, onFile, onDemo, onCancel }) {
   const input = useRef(null);
   const [drag, setDrag] = useState(false);
   const [localError, setLocalError] = useState(null);
@@ -39,10 +39,13 @@ export default function Upload({ busy, busyLabel, error, file, onFile, onDemo })
             <div>
               <strong>{busyLabel}</strong>
               <p className="hint">
-                Extracting text, then asking AI to find topics, assessments and dates. This takes
-                about 20–40 seconds.
+                Extracting text, then asking AI to find topics, assessments and dates. This usually
+                takes 10–30 seconds.
               </p>
             </div>
+            <button className="btn small" onClick={onCancel}>
+              Cancel
+            </button>
           </div>
         ) : (
           <>

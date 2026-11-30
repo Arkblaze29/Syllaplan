@@ -274,6 +274,10 @@ summary:focus-visible {
   background: var(--ok-soft);
   color: var(--ok);
 }
+.alert.info {
+  background: var(--accent-soft);
+  color: var(--ink-2);
+}
 .alert.warn {
   background: var(--warn-soft);
   color: var(--warn);
@@ -408,6 +412,26 @@ input[type='date'] {
 }
 .pct input {
   width: 64px;
+}
+.row-fields.secondary {
+  margin-top: 6px;
+}
+.inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink-3);
+}
+.subtopics {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.pill.track {
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 .grading .row {
   align-items: center;
@@ -549,5 +573,23 @@ input[type='date'] {
   .masthead {
     flex-direction: column;
     align-items: flex-start;
+  }
+  /* Topic and assessment rows: fields stack full-width, actions move below. */
+  .row.topic,
+  .row.assessment {
+    flex-wrap: wrap;
+  }
+  .row.topic .row-main,
+  .row.assessment .row-main {
+    flex: 1 1 calc(100% - 34px);
+  }
+  .row.topic .row-fields > input,
+  .row.assessment .row-fields > input.grow {
+    flex: 1 1 100%;
+  }
+  .row.topic .row-actions,
+  .row.assessment .row-actions {
+    flex: 1 1 100%;
+    justify-content: flex-end;
   }
 }
