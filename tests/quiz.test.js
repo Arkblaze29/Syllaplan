@@ -90,7 +90,8 @@ test('malformed multiple choice is dropped', () => {
 test('at most 5 questions', () => {
   const out = verifyQuiz({ questions: Array.from({ length: 7 }, () => short()) }, excerpts);
   assert.equal(out.questions.length, 5);
-  assert.equal(out.dropped, 2);
+  // Extra questions past the cap are not failures, so they are not "dropped".
+  assert.equal(out.dropped, 0);
 });
 
 test('topic-name mode needs no quote', () => {
@@ -114,6 +115,15 @@ test('task line: trimmed, ≤ 120 chars, never dated', () => {
   assert.equal(task(''), null);
 });
 
+test('a quote must be at least 5 words', () => {
+  const out = verifyQuiz(
+    { questions: [mcq({ quote: 'lower triangular matrix' }), short()] },
+    excerpts,
+  );
+  assert.equal(out.questions.length, 1);
+  assert.equal(out.dropped, 1);
+});
+
 test('bad request shapes are rejected', () => {
   const ok = { course: { title: 'Linear Algebra' }, topic: { title: 'LU' }, excerpts };
   assert.doesNotThrow(() => checkQuizRequest(ok));
@@ -122,6 +132,10 @@ test('bad request shapes are rejected', () => {
     { ...ok, excerpts: Array.from({ length: 31 }, () => excerpts[0]) },
     { ...ok, excerpts: [{ file: 'n', page: 1, text: 'x'.repeat(8001) }] },
     { ...ok, excerpts: 'nope' },
+    { ...ok, topic: { title: 'LU', subtopics: 'LU, QR' } },
+    { ...ok, topic: { title: 'LU', subtopics: ['LU', 3] } },
+    { ...ok, topic: { title: 'LU', reference: 12 } },
+    { ...ok, topic: { title: 'LU', track: ['MATLAB'] } },
   ]) {
     assert.throws(
       () => checkQuizRequest(bad),

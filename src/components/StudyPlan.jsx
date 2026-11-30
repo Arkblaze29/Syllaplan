@@ -237,13 +237,17 @@ function PlanItem({ item, topics, assessments, done, onToggle }) {
         <span className="what">{label}</span>
       </label>
       {topic && <QuizButton topicId={topic.id} where={`plan:${item.key}`} />}
-      {item.kind === 'study' && quiz?.task && (
+      {item.kind === 'study' && (quiz?.task || score.answered > 0) && (
         <span className="task-line">
-          <span className="pill ai">AI suggestion</span> {quiz.task}
+          {quiz.task && (
+            <>
+              <span className="pill ai">AI suggestion</span> {quiz.task}
+            </>
+          )}
           {score.answered > 0 && (
             <span className="hint">
-              {' '}
-              · quiz {score.correct}/{score.total}
+              {quiz.task && ' · '}
+              quiz {score.correct}/{score.total}
             </span>
           )}
         </span>

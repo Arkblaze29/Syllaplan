@@ -78,10 +78,16 @@ export default function App() {
     setNotesStatus({ busy: true, error: null, rejected: [] });
     try {
       const out = await uploadNotes(files, ctrl.signal);
-      // A file uploaded again replaces its earlier copy.
+      // A file uploaded again replaces its earlier copy. "Start over" or a new syllabus aborts
+      // this upload: re-check after every wait so the old course's notes are never written.
       const names = new Set(out.files.map((f) => f.name));
-      for (const name of names) await removeFile(name);
+      for (const name of names) {
+        if (ctrl.signal.aborted) return;
+        await removeFile(name);
+      }
+      if (ctrl.signal.aborted) return;
       await savePages(out.pages);
+      if (ctrl.signal.aborted) return;
       setNotesPages((prev) => [...prev.filter((p) => !names.has(p.file)), ...out.pages]);
       setNotesFiles((prev) => [...prev.filter((f) => !names.has(f.name)), ...out.files]);
       setNotesStatus({ busy: false, error: null, rejected: out.rejected });
@@ -92,7 +98,7 @@ export default function App() {
         rejected: [],
       });
     } finally {
-      notesInflight.current = null;
+      if (notesInflight.current === ctrl) notesInflight.current = null;
     }
   }
   async function removeNotes(name) {
@@ -118,12 +124,20 @@ export default function App() {
     for (const ctrl of quizInflight.current.values()) ctrl.abort();
     quizInflight.current.clear();
     setMaking({});
-    await clearNotes();
-    if (next.pages.length) await savePages(next.pages);
+    let error = null;
+    try {
+      await clearNotes();
+      if (next.pages.length) await savePages(next.pages);
+    } catch {
+      // Still usable for this visit; only keeping the notes across reloads failed.
+      error = next.pages.length
+        ? 'This browser wouldn’t store the notes, so they’ll be gone after a reload.'
+        : null;
+    }
     setNotesPages(next.pages);
     setNotesFiles(next.files);
     setQuizzes(next.quizzes);
-    setNotesStatus({ busy: false, error: null, rejected: [] });
+    setNotesStatus({ busy: false, error, rejected: [] });
   }
 
   const [openQuiz, setOpenQuiz] = useState(null);

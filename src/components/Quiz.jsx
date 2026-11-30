@@ -151,8 +151,9 @@ function Quiz({ topic, onClose }) {
 
       {has && entry.dropped > 0 && (
         <p className="hint">
-          {entry.dropped} {entry.dropped === 1 ? 'question' : 'questions'} couldn&rsquo;t be checked
-          against your notes and {entry.dropped === 1 ? 'was' : 'were'} left out.
+          {entry.dropped} {entry.dropped === 1 ? 'question' : 'questions'}{' '}
+          {entry.grounded ? 'couldn’t be checked against your notes' : `came back incomplete`} and{' '}
+          {entry.dropped === 1 ? 'was' : 'were'} left out.
           {tooFew && ' Try Regenerate for a fuller quiz.'}
         </p>
       )}

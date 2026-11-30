@@ -6,6 +6,8 @@ import { generateJson } from './gemini.js';
 import { normalize, quoteSpans } from './text.js';
 
 const MAX_QUESTIONS = 5;
+/** A quote shorter than this proves little ("the matrix" is on every page). */
+const MIN_QUOTE_WORDS = 5;
 const MAX_EXCERPTS = 30;
 const MAX_EXCERPT_CHARS = 8000;
 const MAX_TASK_CHARS = 120;
@@ -82,6 +84,14 @@ export function checkQuizRequest(body) {
   if (!topic || typeof topic.title !== 'string' || !topic.title.trim()) {
     throw new QuizRequestError('A topic title is required.');
   }
+  const optString = (v) => v === undefined || v === null || typeof v === 'string';
+  if (!optString(topic.reference) || !optString(topic.track)) {
+    throw new QuizRequestError('Topic reference and track must be text.');
+  }
+  const subs = topic.subtopics ?? [];
+  if (!Array.isArray(subs) || subs.some((x) => typeof x !== 'string')) {
+    throw new QuizRequestError('Subtopics must be a list of text.');
+  }
   const ex = body.excerpts ?? [];
   if (!Array.isArray(ex)) throw new QuizRequestError('Excerpts must be a list.');
   if (ex.length > MAX_EXCERPTS) throw new QuizRequestError('Too many note pages for one quiz.');
@@ -128,13 +138,23 @@ export function verifyQuiz(raw, excerpts) {
   const norm = excerpts.map((e) => ({ file: e.file, page: e.page, text: normalize(e.text) }));
   const all = Array.isArray(raw?.questions) ? raw.questions : [];
   const kept = [];
+  let dropped = 0; // questions that failed a check; extras past the cap are just not used
   for (const q of all) {
-    if (kept.length === MAX_QUESTIONS || !wellFormed(q)) continue;
+    if (kept.length === MAX_QUESTIONS) break;
+    if (!wellFormed(q)) {
+      dropped++;
+      continue;
+    }
     let quote = null;
     let source = null;
     if (grounded) {
-      const hit = norm.find((e) => quoteSpans(q.quote ?? '', e.text).length > 0);
-      if (!hit) continue;
+      const words = text(q.quote).split(/\s+/).filter(Boolean).length;
+      const hit =
+        words >= MIN_QUOTE_WORDS && norm.find((e) => quoteSpans(q.quote, e.text).length > 0);
+      if (!hit) {
+        dropped++;
+        continue;
+      }
       quote = text(q.quote);
       source = { file: hit.file, page: hit.page };
     }
@@ -156,7 +176,7 @@ export function verifyQuiz(raw, excerpts) {
     pages,
     task: cleanTask(raw?.task),
     questions: kept,
-    dropped: all.length - kept.length,
+    dropped,
   };
 }
 
