@@ -12,13 +12,23 @@ const NAMES = [
 ];
 const NAME_RE = new RegExp(`\\b(${NAMES.flat().join('|')})s?\\b`, 'gi');
 const dayOf = (word) => NAMES.findIndex((n) => n.includes(word.toLowerCase()));
-const RANGE_JOIN = /^\s*(?:-|to|through|thru)\s*$/i;
+const RANGE_JOIN = /^\.?\s*(?:-|to|through|thru)\s*$/i;
 
 /** Compact codes: "MWF", "TTh", "TR", "MW". */
 const CODE_TOKEN = /\b(?:M|Tu?|W|Th|R|F|Sa|Su){2,}\b/g;
 const CODES = { M: 1, T: 2, Tu: 2, W: 3, Th: 4, R: 4, F: 5, Sa: 6, Su: 0 };
 
 const sorted = (days) => [...new Set(days)].sort((a, b) => a - b);
+
+/** Single-letter ranges: "M-F", "M - Th". */
+const CODE_RANGE = /\b(Th|Tu|Sa|Su|[MTWRF])\s*-\s*(Th|Tu|Sa|Su|[MTWRF])\b/;
+const span = (from, to) => {
+  const days = [];
+  for (let d = from; ; d = (d + 1) % 7) {
+    days.push(d);
+    if (d === to) return days;
+  }
+};
 
 export function parseMeetingDays(meetingTime) {
   if (!meetingTime) return [];
@@ -45,6 +55,9 @@ export function parseMeetingDays(meetingTime) {
     }
     return sorted(days);
   }
+
+  const range = text.match(CODE_RANGE);
+  if (range) return sorted(span(CODES[range[1]], CODES[range[2]]));
 
   const days = [];
   for (const [token] of text.matchAll(CODE_TOKEN)) {

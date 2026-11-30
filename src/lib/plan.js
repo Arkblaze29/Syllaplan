@@ -29,6 +29,11 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
   const exams = assessments.filter((x) => x.date && EXAMS.has(x.a.kind)).sort(byDate);
   const allowed = (iso) => studyDays.includes(weekday(iso));
   const canStudy = studyDays.length > 0;
+  /** Was there any study day in [from, to)? If so, a topic pushed past it hit full days. */
+  const hadStudyDay = (fromIso, toIso) => {
+    for (let d = fromIso; compareIso(d, toIso) < 0; d = addDays(d, 1)) if (allowed(d)) return true;
+    return false;
+  };
 
   // ---- what we can't place
   const dateless = needsStartDate(outline.sessions);
@@ -144,7 +149,13 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
         topicId: x.t.id,
         placement: d === x.date ? 'on-date' : 'moved',
         anchor: { date: x.date, source: x.source },
-        ...(next && compareIso(d, next.date) >= 0 && { warning: { after: next.a.id } }),
+        ...(next &&
+          compareIso(d, next.date) >= 0 && {
+            warning: {
+              after: next.a.id,
+              reason: hadStudyDay(x.date, next.date) ? 'full' : 'study-days',
+            },
+          }),
       });
     }
   }
@@ -182,6 +193,13 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
     previewStart = previewDays[0] ?? null;
   }
 
+  // The last date the course itself has (a topic taught or an assessment held).
+  const courseEnd =
+    [...datedTopics, ...assessments.filter((x) => x.date)]
+      .map((x) => x.date)
+      .sort(compareIso)
+      .at(-1) ?? null;
+
   const sortedDays = [...days.entries()]
     .sort(([a], [b]) => compareIso(a, b))
     .map(([date, items]) => ({
@@ -197,6 +215,7 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
       assessments: assessments.filter((x) => x.date).length,
       firstDay: sortedDays[0]?.date ?? null,
       lastDay: sortedDays.at(-1)?.date ?? null,
+      courseEnd,
       classStart,
       classStartSource: firstClass?.source ?? null,
       previewStart,

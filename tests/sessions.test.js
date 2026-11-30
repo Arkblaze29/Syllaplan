@@ -30,6 +30,11 @@ test('parseMeetingDays', () => {
   assert.deepEqual(parseMeetingDays('Tuesdays and Thursdays'), [2, 4]);
   assert.deepEqual(parseMeetingDays('MWF 9am'), [1, 3, 5]);
   assert.deepEqual(parseMeetingDays('TTh 2pm'), [2, 4]);
+  // Minor 13: single-letter ranges.
+  assert.deepEqual(parseMeetingDays('M-F 13:00-17:30'), MON_FRI);
+  assert.deepEqual(parseMeetingDays('M–F'), MON_FRI);
+  assert.deepEqual(parseMeetingDays('Mon.–Fri. 9am'), MON_FRI);
+  assert.deepEqual(parseMeetingDays('M - Th'), [1, 2, 3, 4]);
   for (const x of ['TBA', null, '', '월-금 13:00', 'Room 301']) {
     assert.deepEqual(parseMeetingDays(x), [], String(x));
   }

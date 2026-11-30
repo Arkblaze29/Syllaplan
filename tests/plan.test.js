@@ -245,3 +245,34 @@ test('codex3 deferred: a topic that finds no free day is listed, not dropped', (
   assert.equal(placed + unplaced, o.topics.length);
   assert.ok(unplaced > 0);
 });
+
+// ---- Deferred minors ----
+
+test('minor 11: the warning says why a topic landed after its quiz', () => {
+  // Full days: 10 topics on Sat 26 Dec, 2 a day, every day a study day.
+  const full = structuredClone(demo);
+  for (const t of full.topics.slice(0, 10)) Object.assign(t, { taughtOn: '2026-12-26' });
+  const w1 = ofKind(buildPlan({ outline: full, from: '2026-12-15' }), 'study').find(
+    (i) => i.warning,
+  );
+  assert.deepEqual(w1.warning, { after: quiz1.id, reason: 'full' });
+  // Study days off: taught Sat 26 Dec, weekends off, so the first study day is the quiz day.
+  const off = structuredClone(demo);
+  Object.assign(off.topics[0], { taughtOn: '2026-12-26' });
+  const w2 = ofKind(
+    buildPlan({ outline: off, from: '2026-12-15', studyDays: [1, 2, 3, 4, 5] }),
+    'study',
+  ).find((i) => i.topicId === off.topics[0].id);
+  assert.deepEqual(w2.warning, { after: quiz1.id, reason: 'study-days' });
+});
+
+test('minor 14: the summary knows when the course has ended', () => {
+  const eff = effectiveDates(demo);
+  const last = [...eff.topics.values(), ...eff.assessments.values()]
+    .map((x) => x.date)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
+  assert.equal(buildPlan({ outline: demo, from: '2027-02-01' }).summary.courseEnd, last);
+  assert.equal(buildPlan({ outline: demo, from: '2026-12-15' }).summary.courseEnd, last);
+});

@@ -53,6 +53,7 @@ export default function StudyPlan({ outline, settings, onSettings, done, onToggl
       }),
     [outline, from, settings.studyDays, settings.maxPerDay],
   );
+  const ended = Boolean(plan.summary.courseEnd) && plan.summary.courseEnd < from;
   const topics = new Map(outline.topics.map((t) => [t.id, t]));
   const assessments = new Map(outline.assessments.map((a) => [a.id, a]));
 
@@ -84,6 +85,8 @@ export default function StudyPlan({ outline, settings, onSettings, done, onToggl
               · {plan.summary.topics} topics · {plan.summary.assessments} dated assessments ·{' '}
               {doneCount}/{allItems.length} done
             </>
+          ) : ended ? (
+            `The course ended ${formatDate(plan.summary.courseEnd)}.`
           ) : (
             'Nothing to plan yet.'
           )}
@@ -152,8 +155,13 @@ export default function StudyPlan({ outline, settings, onSettings, done, onToggl
         </p>
       )}
 
-      {plan.days.length === 0 && plan.needsInput.length === 0 && (
-        <p className="hint">Nothing left to plan from {formatDate(from)}.</p>
+      {plan.days.length === 0 && (ended || plan.needsInput.length === 0) && (
+        <p className="hint">
+          Nothing left to plan from {formatDate(from)}
+          {ended && plan.needsInput.length > 0
+            ? ' — the items above never got a date. Set “Plan from” earlier if you still need them.'
+            : '.'}
+        </p>
       )}
 
       {weeks.map((w) => (
@@ -224,7 +232,12 @@ function PlanItem({ item, topics, assessments, done, onToggle }) {
       </label>
       {why(item, exam) && <span className="source">{why(item, exam)}</span>}
       {warnExam && (
-        <span className="source warn-text">after {warnExam.name} — too many topics that week</span>
+        <span className="source warn-text">
+          after {warnExam.name} —{' '}
+          {item.warning.reason === 'study-days'
+            ? 'no study day between class and the exam'
+            : 'your study days before it were full'}
+        </span>
       )}
     </li>
   );
