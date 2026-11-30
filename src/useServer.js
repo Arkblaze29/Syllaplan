@@ -1,0 +1,46 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { getHealth } from './api.js';
+import { createServerGate } from './lib/serverWake.js';
+
+/**
+ * Is the API awake? Pings `/api/health` on load (the free host may be asleep), and again before a
+ * request if the last answer is old enough that the host may have gone back to sleep.
+ * `ready()` resolves with the health once the server answers — uploads and quizzes wait on it.
+ * `state`: 'checking' | 'waking' (no answer within 3 s) | 'ready' | 'down' (gave up).
+ */
+export function useServer() {
+  const [state, setState] = useState('checking');
+  const [health, setHealth] = useState(null);
+  const gate = useRef(null);
+  const watched = useRef(null);
+
+  // Only asynchronous state updates here: it also runs from the mount effect.
+  const ready = useCallback(() => {
+    gate.current ??= createServerGate(getHealth);
+    const p = gate.current.ready(() => setState('waking'));
+    if (p !== watched.current) {
+      watched.current = p;
+      p.then(
+        (h) => {
+          setHealth(h);
+          setState('ready');
+        },
+        () => setState('down'),
+      );
+    }
+    return p;
+  }, []);
+
+  useEffect(() => {
+    ready().catch(() => {});
+  }, [ready]);
+
+  /** Re-read health (e.g. after a "quota used up" refusal) so the whole page reflects it. */
+  const refresh = useCallback(() => {
+    getHealth()
+      .then(setHealth)
+      .catch(() => {});
+  }, []);
+
+  return { state, health, ready, refresh };
+}

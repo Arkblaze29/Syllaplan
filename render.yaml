@@ -1,0 +1,18 @@
+# Render Blueprint for the Syllaplan API (free web service).
+# The web page is deployed separately on Netlify (see netlify.toml).
+# GEMINI_API_KEY and ALLOWED_ORIGIN are entered in Render's dashboard, never committed.
+services:
+  - type: web
+    name: syllaplan-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ALLOWED_ORIGIN # the Netlify address, e.g. https://syllaplan.netlify.app
+        sync: false

@@ -9,7 +9,11 @@ export { normalize, quoteInSource };
 
 const MAX_CHARS = 60_000;
 /** How long a finished outline waits for a still-running consistency audit. */
-const AUDIT_GRACE_MS = 5_000;
+// The consistency audit runs alongside the outline call. We wait for it until 12 s after the
+// upload started (the spec's ceiling for an upload), and at least 1 s after the outline is ready.
+// Measured on the demo syllabus: outline ~7.8 s, audit ~2.1 s (once it ran past 13 s, retrying).
+const AUDIT_DEADLINE_MS = 12_000;
+const AUDIT_MIN_GRACE_MS = 1_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const str = (description, nullable = false) => ({ type: T.STRING, description, nullable });
@@ -166,12 +170,19 @@ export async function extractOutline(text, { signal } = {}) {
   const clipped = text.length > MAX_CHARS ? text.slice(0, MAX_CHARS) : text;
   // Structure extraction and the consistency audit are independent: start both now.
   // The audit is a bonus: if it fails or is slow, the outline is returned without it.
+  const started = Date.now();
+  let auditMs = null; // numbers only in the log: never syllabus content
   const auditCtl = new AbortController();
   const auditSignal = signal ? AbortSignal.any([signal, auditCtl.signal]) : auditCtl.signal;
-  const audit = findIssues(clipped, { signal: auditSignal }).catch((err) => {
-    console.warn('[consistency] skipped:', err?.status ?? err?.name);
-    return null;
-  });
+  const audit = findIssues(clipped, { signal: auditSignal })
+    .then((r) => {
+      auditMs = Date.now() - started;
+      return r;
+    })
+    .catch((err) => {
+      console.warn('[consistency] skipped:', err?.status ?? err?.name);
+      return null;
+    });
   let data, model;
   try {
     ({ data, model } = await generateJson({
@@ -185,7 +196,12 @@ export async function extractOutline(text, { signal } = {}) {
     auditCtl.abort(); // no outline, so no point finishing the audit
     throw err;
   }
-  const issues = await Promise.race([audit, sleep(AUDIT_GRACE_MS).then(() => null)]);
+  const outlineMs = Date.now() - started;
+  const issues = await Promise.race([
+    audit,
+    sleep(Math.max(AUDIT_MIN_GRACE_MS, AUDIT_DEADLINE_MS - outlineMs)).then(() => null),
+  ]);
+  console.log(`[extract] outline_ms=${outlineMs} audit_ms=${auditMs ?? 'skipped'}`);
   auditCtl.abort(); // stop any further audit retries once we've stopped waiting
   const outline = verifyOutline(data, text, { truncated: clipped.length < text.length });
   return {

@@ -5,20 +5,65 @@ import { readNotes } from './lib/notes.js';
 import { QuizRequestError, makeQuiz } from './lib/quiz.js';
 import { analyse } from './lib/analyse.js';
 import { LlmError, MODEL } from './lib/gemini.js';
+import { QUOTA_MESSAGE } from './lib/guard.js';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const MAX_NOTES_FILES = 5;
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES } });
 
-export function createApp() {
+/**
+ * @param {{ guard?: ReturnType<import('./lib/guard.js').createGuard> | null,
+ *   allowedOrigins?: string[], trustProxy?: number | boolean }} [opts]
+ * Deployed: a guard (demo-site limits), the web page's origin, and trust in Render's proxy so
+ * `req.ip` is the visitor's address. Locally: none of these.
+ */
+export function createApp({ guard = null, allowedOrigins = [], trustProxy = false } = {}) {
   const app = express();
+  if (trustProxy) app.set('trust proxy', trustProxy);
 
-  app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, model: MODEL, keyConfigured: Boolean(process.env.GEMINI_API_KEY) });
+  // The web page is served from another site (Netlify): only that origin may call the API.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.includes(origin)) {
+      res.set({
+        'Access-Control-Allow-Origin': origin,
+        Vary: 'Origin',
+        'Access-Control-Allow-Methods': 'GET, POST',
+        'Access-Control-Allow-Headers': 'Content-Type',
+        'Access-Control-Max-Age': '600',
+      });
+      if (req.method === 'OPTIONS') return res.sendStatus(204);
+    }
+    next();
   });
 
-  app.post('/api/extract', upload.single('file'), async (req, res, next) => {
+  // Refused before the body is even read, so a refusal is instant and spends nothing.
+  const limit = (kind) => (req, res, next) => {
+    if (!guard) return next();
+    const r = guard.take(req.ip, kind);
+    if (r.ok) return next();
+    res.status(r.status).json({ error: r.error, ...(r.resetsAt && { resetsAt: r.resetsAt }) });
+  };
+
+  app.get('/api/health', (req, res) => {
+    res.json({
+      ok: true,
+      model: MODEL,
+      keyConfigured: Boolean(process.env.GEMINI_API_KEY),
+      ai: guard ? guard.status() : { available: true, resetsAt: null },
+      limits: guard ? guard.limits : null,
+      // Deployed only: how many addresses X-Forwarded-For carried (a count, never the addresses),
+      // to check TRUST_PROXY matches the host's proxy chain.
+      ...(guard && {
+        forwardedFor: String(req.headers['x-forwarded-for'] ?? '')
+          .split(',')
+          .filter((x) => x.trim()).length,
+      }),
+    });
+  });
+
+  app.post('/api/extract', limit('upload'), upload.single('file'), async (req, res, next) => {
     // If the student cancels or closes the tab, stop retrying on their behalf.
     const ctl = new AbortController();
     res.on('close', () => {
@@ -57,7 +102,7 @@ export function createApp() {
   });
 
   // One practice quiz for one topic, from the note pages the browser picked.
-  app.post('/api/quiz', express.json({ limit: '200kb' }), async (req, res, next) => {
+  app.post('/api/quiz', limit('quiz'), express.json({ limit: '200kb' }), async (req, res, next) => {
     const ctl = new AbortController();
     res.on('close', () => {
       if (!res.writableFinished) ctl.abort();
@@ -87,6 +132,10 @@ export function createApp() {
     }
     if (err?.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'The quiz request was not valid JSON.' });
+    }
+    if (err instanceof LlmError && err.code === 'daily-quota' && guard) {
+      guard.quotaExhausted();
+      return res.status(503).json({ error: QUOTA_MESSAGE, resetsAt: guard.status().resetsAt });
     }
     if (err instanceof PdfError || err instanceof LlmError || err instanceof QuizRequestError) {
       return res.status(err.status).json({ error: err.message });

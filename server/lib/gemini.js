@@ -15,9 +15,11 @@ const FALLBACK_RESERVE_MS = 20_000;
 const ATTEMPTS_PER_MODEL = 2;
 
 export class LlmError extends Error {
-  constructor(message, status = 502) {
+  /** `code`: 'daily-quota' when Gemini's daily quota is used up on every model. */
+  constructor(message, status = 502, code = null) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -142,7 +144,11 @@ export async function generateJson({
     );
   }
   if (isDailyQuota(lastErr)) {
-    throw new LlmError('This app has used up its daily AI quota. Please try again tomorrow.', 503);
+    throw new LlmError(
+      'This app has used up its daily AI quota. Please try again tomorrow.',
+      503,
+      'daily-quota',
+    );
   }
   if (status === 429 || status === 503) {
     throw new LlmError(

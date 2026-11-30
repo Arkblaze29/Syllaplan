@@ -30,8 +30,20 @@ export function QuizSlot({ topic, where }) {
 }
 
 function Quiz({ topic, onClose }) {
-  const { course, notesPages, quizzes, saveQuiz, making, startQuiz, endQuiz, cancelQuiz } =
-    useQuiz();
+  const {
+    course,
+    notesPages,
+    quizzes,
+    saveQuiz,
+    making,
+    startQuiz,
+    endQuiz,
+    cancelQuiz,
+    server,
+    aiMessage,
+    untilReady,
+    errorText,
+  } = useQuiz();
   const entry = quizzes[topic.id] ?? {};
   const busy = Boolean(making[topic.id]);
   const [error, setError] = useState(null);
@@ -47,6 +59,7 @@ function Quiz({ topic, onClose }) {
     if (!ctrl) return;
     setError(null);
     try {
+      await untilReady(ctrl.signal); // the free host may be waking up
       const { pages } = pickPages(topic, notesPages, { pasted: entry.pasted || null });
       const quiz = await requestQuiz(
         {
@@ -69,7 +82,7 @@ function Quiz({ topic, onClose }) {
         answers: {},
       }));
     } catch (err) {
-      if (!ctrl.signal.aborted) setError(err.message);
+      if (!ctrl.signal.aborted) setError(errorText(err));
     } finally {
       endQuiz(topic.id, ctrl);
     }
@@ -96,7 +109,7 @@ function Quiz({ topic, onClose }) {
         <strong>Quiz · {title}</strong>
         <span className="quiz-actions">
           {has && !busy && (
-            <button className="btn small" onClick={make}>
+            <button className="btn small" onClick={make} disabled={Boolean(aiMessage)}>
               Regenerate
             </button>
           )}
@@ -122,7 +135,10 @@ function Quiz({ topic, onClose }) {
 
       {busy ? (
         <p className="working inline" role="status">
-          <span className="spinner" aria-hidden /> Writing your quiz…{' '}
+          <span className="spinner" aria-hidden />{' '}
+          {server?.state === 'waking'
+            ? 'Waking up the server — this can take up to a minute…'
+            : 'Writing your quiz… This usually takes 5–15 seconds.'}{' '}
           <button className="btn small" onClick={() => cancelQuiz(topic.id)}>
             Cancel
           </button>
@@ -138,14 +154,15 @@ function Quiz({ topic, onClose }) {
                   : 'No notes added, so the quiz will be written from the topic name.'}{' '}
               Making a quiz uses one AI request.
             </p>
-            <button className="btn primary small" onClick={make}>
+            <button className="btn primary small" onClick={make} disabled={Boolean(aiMessage)}>
               Make quiz
             </button>
           </div>
         )
       )}
 
-      {error && (
+      {aiMessage && !busy && <p className="alert info">{aiMessage}</p>}
+      {error && error !== aiMessage && (
         <p className="alert error" role="alert">
           {error}
         </p>

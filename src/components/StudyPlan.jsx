@@ -7,6 +7,28 @@ import { useQuiz } from '../quizContext.js';
 import { QuizButton, QuizSlot } from './Quiz.jsx';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Calendar chip: weekday over the day number; the month only when it differs from the week's. */
+function DateChip({ iso, weekStart }) {
+  const month = Number(iso.slice(5, 7));
+  return (
+    <div className="plan-date">
+      <span className="visually-hidden">{formatDate(iso)}</span>
+      <span className="dow" aria-hidden>
+        {DAY_NAMES[weekday(iso)]}
+      </span>
+      <span className="dom" aria-hidden>
+        {Number(iso.slice(8, 10))}
+      </span>
+      {month !== Number(weekStart.slice(5, 7)) && (
+        <span className="mon" aria-hidden>
+          {MONTHS[month - 1]}
+        </span>
+      )}
+    </div>
+  );
+}
 const SOURCE = {
   syllabus: 'found in syllabus',
   user: 'set by you',
@@ -177,7 +199,7 @@ export default function StudyPlan({ outline, settings, onSettings, done, onToggl
           <ol className="plan-days">
             {w.days.map((day) => (
               <li key={day.date} className="plan-day">
-                <div className="plan-date">{formatDate(day.date)}</div>
+                <DateChip iso={day.date} weekStart={w.week} />
                 <ul className="plan-items">
                   {day.items.map((item) => (
                     <PlanItem

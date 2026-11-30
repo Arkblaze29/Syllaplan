@@ -9,30 +9,79 @@ import { clearNotes, loadPages, removeFile, savePages } from './notesStore.js';
 import { QuizContext } from './quizContext.js';
 import { liveQuizzes } from './lib/quizState.js';
 import { usePersistentState } from './usePersistentState.js';
+import { useServer } from './useServer.js';
+import ServerBanner from './components/ServerBanner.jsx';
+import HowItWorks from './components/HowItWorks.jsx';
+import { quotaMessage, WAKING_MESSAGE } from './lib/serverWake.js';
+import { uploadStage } from './lib/uploadStages.js';
 
 const DEMO_NOTES_CREDIT =
   'Demo notes: Ken Kuttler, A First Course in Linear Algebra (Lyryx), CC BY 4.0.';
+const now = () => Date.now();
 const PLAN_DEFAULTS = { shown: false, from: null, studyDays: [0, 1, 2, 3, 4, 5, 6], maxPerDay: 2 };
 
 export default function App() {
   // { file, quality, outline, model, sample? } as returned by /api/extract
   const [result, setResult] = usePersistentState('syllaplan:extraction:v2', null);
-  const [status, setStatus] = useState({ busy: false, error: null, label: '' });
+  const [status, setStatus] = useState({ busy: false, error: null, label: '', startedAt: null });
   const inflight = useRef(null);
+  const server = useServer();
+  // The demo site's shared AI quota is used up: say so up front instead of after an upload.
+  const aiMessage =
+    server.health?.ai?.available === false ? quotaMessage(server.health.ai.resetsAt) : null;
+
+  /** A refusal from the demo site's quota: show it with the local reset time, update the page. */
+  function errorText(err) {
+    if (!err.resetsAt) return err.message;
+    server.refresh();
+    return quotaMessage(err.resetsAt);
+  }
 
   async function upload(file) {
     const ctrl = new AbortController();
     inflight.current = ctrl;
-    setStatus({ busy: true, error: null, label: `Reading ${file.name}…` });
+    setStatus({ busy: true, error: null, label: uploadStage(0), startedAt: null });
     try {
+      await untilReady(ctrl.signal);
+      const startedAt = now();
+      setStatus((st) => ({ ...st, label: uploadStage(0), startedAt }));
       showResult(await extractFromFile(file, ctrl.signal));
-      setStatus({ busy: false, error: null, label: '' });
+      setStatus({ busy: false, error: null, label: '', startedAt: null });
     } catch (err) {
-      setStatus({ busy: false, error: ctrl.signal.aborted ? null : err.message, label: '' });
+      setStatus({
+        busy: false,
+        error: ctrl.signal.aborted ? null : errorText(err),
+        label: '',
+        startedAt: null,
+      });
     } finally {
       inflight.current = null;
     }
   }
+
+  /** Wait for the server to be awake; Cancel (the signal) stops the wait at once. */
+  function untilReady(signal) {
+    return Promise.race([
+      server.ready(),
+      new Promise((_, reject) => {
+        if (signal.aborted) reject(new Error('Cancelled.'));
+        signal.addEventListener('abort', () => reject(new Error('Cancelled.')), { once: true });
+      }),
+    ]);
+  }
+
+  // The upload's message follows its timed stages while it runs.
+  useEffect(() => {
+    if (!status.busy || !status.startedAt) return;
+    const timer = setInterval(
+      () =>
+        setStatus((st) =>
+          st.startedAt ? { ...st, label: uploadStage(now() - st.startedAt) } : st,
+        ),
+      500,
+    );
+    return () => clearInterval(timer);
+  }, [status.busy, status.startedAt]);
 
   // The built-in demo is a saved, reviewed extraction with openly licensed notes and
   // pre-made quizzes: instant, and no AI quota used. Each file loads only when asked for.
@@ -47,7 +96,7 @@ export default function App() {
       pages: notes.pages,
       quizzes: structuredClone(quizzes),
     });
-    setStatus({ busy: false, error: null, label: '' });
+    setStatus({ busy: false, error: null, label: '', startedAt: null });
   }
 
   const setOutline = (outline) => setResult((r) => ({ ...r, outline }));
@@ -189,6 +238,10 @@ export default function App() {
     cancelQuiz: (topicId) => quizInflight.current.get(topicId)?.abort(),
     open: openQuiz,
     setOpen: setOpenQuiz,
+    server,
+    aiMessage,
+    untilReady,
+    errorText,
   };
 
   /** A new syllabus: its own outline UI state, and a plan that starts from scratch. */
@@ -208,115 +261,120 @@ export default function App() {
   }
 
   return (
-    <div className="page">
-      <header className="masthead">
-        <div className="brand">
-          <span className="logo" aria-hidden>
-            📘
-          </span>
-          <div>
-            <h1>Syllaplan</h1>
-            <p className="tagline">
-              Your syllabus, turned into a study plan you&rsquo;ll actually follow.
-            </p>
-          </div>
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <h1 className="wordmark">Syllaplan</h1>
+          <p className="tagline">
+            Your syllabus, turned into a study plan you&rsquo;ll actually follow.
+          </p>
+          {result && (
+            <button className="btn ghost small" onClick={startOver} disabled={status.busy}>
+              Start over
+            </button>
+          )}
         </div>
-        {result && (
-          <button className="btn ghost" onClick={startOver} disabled={status.busy}>
-            Start over
-          </button>
-        )}
       </header>
+      <ServerBanner state={server.state} />
 
-      <QuizContext.Provider value={quizCtx}>
-        <main>
-          <section className="section" aria-labelledby="s1">
-            <h2 id="s1">
-              <span className="step">1</span> Upload your syllabus
-            </h2>
-            <Upload
-              busy={status.busy}
-              busyLabel={status.label}
-              error={status.error}
-              file={result?.file}
-              onFile={upload}
-              onDemo={loadDemo}
-              onCancel={() => inflight.current?.abort()}
-            />
-            {result?.sample && (
-              <p className="alert info small">
-                <strong>Sample result.</strong> This is a saved AI extraction of the demo syllabus,
-                shown instantly so you don&rsquo;t have to wait. Upload your own PDF to see the AI
-                read it live.
-              </p>
-            )}
-            {result?.quality && <QualityBanner quality={result.quality} />}
-            {result?.outline && (
-              <NotesUpload
-                files={notesFiles}
-                busy={notesStatus.busy}
-                error={notesStatus.error}
-                rejected={notesStatus.rejected}
-                onAdd={addNotes}
-                onRemove={removeNotes}
-                onCancel={() => notesInflight.current?.abort()}
-              />
-            )}
-          </section>
-
-          {result?.outline && (
-            <section className="section" aria-labelledby="s2">
-              <h2 id="s2">
-                <span className="step">2</span> Check what we found
-              </h2>
-              <p className="lede">
-                AI read your syllabus and pulled out the course structure below. Fix anything it got
-                wrong before you build a plan — only dated items will be scheduled.
-              </p>
-              <OutlineEditor
-                key={result.loadedAt ?? 'saved'}
-                outline={result.outline}
-                onChange={setOutline}
-                onBuildPlan={buildPlan}
-              />
-            </section>
-          )}
-
-          {result?.outline && (
-            <section
-              className={`section${plan.shown ? '' : ' muted-section'}`}
-              aria-labelledby="s3"
-              ref={planSection}
-            >
-              <h2 id="s3">
-                <span className="step">3</span> Your study plan
-              </h2>
-              {plan.shown ? (
-                <>
-                  <p className="lede">
-                    Study each topic on the day it&rsquo;s taught, review before every quiz and
-                    exam. Edit the outline above and the plan follows.
-                  </p>
-                  <StudyPlan
-                    outline={result.outline}
-                    settings={plan}
-                    onSettings={onSettings}
-                    done={done}
-                    onToggleDone={(key) => setDone((d) => ({ ...d, [key]: !d[key] }))}
-                  />
-                </>
-              ) : (
-                <p className="lede">Check the outline above, then build your plan.</p>
+      <div className={`page${result ? '' : ' landing'}`}>
+        <QuizContext.Provider value={quizCtx}>
+          <main>
+            <section className="section" aria-labelledby={result ? 's1' : undefined}>
+              {result && (
+                <h2 id="s1">
+                  <span className="step">1</span> Upload your syllabus
+                </h2>
               )}
+              <Upload
+                busy={status.busy}
+                busyLabel={
+                  !status.startedAt && server.state === 'waking' ? WAKING_MESSAGE : status.label
+                }
+                timed={Boolean(status.startedAt)}
+                aiMessage={aiMessage}
+                error={status.error}
+                file={result?.file}
+                onFile={upload}
+                onDemo={loadDemo}
+                onCancel={() => inflight.current?.abort()}
+              />
+              {result?.sample && (
+                <p className="alert info small">
+                  <strong>Sample result.</strong> This is a saved AI extraction of the demo
+                  syllabus, shown instantly so you don&rsquo;t have to wait. Upload your own PDF to
+                  see the AI read it live.
+                </p>
+              )}
+              {result?.quality && <QualityBanner quality={result.quality} />}
+              {result?.outline && (
+                <NotesUpload
+                  files={notesFiles}
+                  busy={notesStatus.busy}
+                  error={notesStatus.error}
+                  rejected={notesStatus.rejected}
+                  onAdd={addNotes}
+                  onRemove={removeNotes}
+                  onCancel={() => notesInflight.current?.abort()}
+                />
+              )}
+              {!result && <HowItWorks />}
             </section>
-          )}
-        </main>
-      </QuizContext.Provider>
 
-      <footer className="footer">
-        Your syllabus is processed by Google Gemini to extract its structure and is not stored on
-        our server. Everything you edit stays in this browser.
-      </footer>
-    </div>
+            {result?.outline && (
+              <section className="section" aria-labelledby="s2">
+                <h2 id="s2">
+                  <span className="step">2</span> Check what we found
+                </h2>
+                <p className="lede">
+                  AI read your syllabus and pulled out the course structure below. Fix anything it
+                  got wrong before you build a plan — only dated items will be scheduled.
+                </p>
+                <OutlineEditor
+                  key={result.loadedAt ?? 'saved'}
+                  outline={result.outline}
+                  onChange={setOutline}
+                  onBuildPlan={buildPlan}
+                />
+              </section>
+            )}
+
+            {result?.outline && (
+              <section
+                className={`section${plan.shown ? '' : ' muted-section'}`}
+                aria-labelledby="s3"
+                ref={planSection}
+              >
+                <h2 id="s3">
+                  <span className="step">3</span> Your study plan
+                </h2>
+                {plan.shown ? (
+                  <>
+                    <p className="lede">
+                      Study each topic on the day it&rsquo;s taught, review before every quiz and
+                      exam. Edit the outline above and the plan follows.
+                    </p>
+                    <StudyPlan
+                      outline={result.outline}
+                      settings={plan}
+                      onSettings={onSettings}
+                      done={done}
+                      onToggleDone={(key) => setDone((d) => ({ ...d, [key]: !d[key] }))}
+                    />
+                  </>
+                ) : (
+                  <p className="lede">Check the outline above, then build your plan.</p>
+                )}
+              </section>
+            )}
+          </main>
+        </QuizContext.Provider>
+
+        <footer className="footer">
+          Your syllabus is processed by Google Gemini to extract its structure and is not stored on
+          our server. Everything you edit stays in this browser.
+        </footer>
+      </div>
+    </>
   );
 }

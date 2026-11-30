@@ -92,6 +92,7 @@ If the default model is overloaded or out of quota, the server falls back to
 | Command                                       | What it does                                                         |
 | --------------------------------------------- | -------------------------------------------------------------------- |
 | `npm run dev`                                 | API + web app with hot reload                                        |
+| `npm start`                                   | API only, as deployed (`node server/index.js`)                       |
 | `npm test`                                    | Unit tests for dates, quotes, the planner, page picking and quiz checks (no API key) |
 | `npm run check:pdf`                           | Print the raw text and quality score of `demo/syllabus.pdf`          |
 | `npm run check:extract`                       | Live extraction of the demo (2 AI calls); fails if a known fact is wrong |
@@ -101,6 +102,33 @@ If the default model is overloaded or out of quota, the server falls back to
 | `npm run demo:quizzes`                        | Make the missing demo quizzes in `demo/quizzes.json` (1 AI call each; resumable) |
 | `npm run check:quiz`                          | Live quiz check: one notes-based, one topic-name quiz (2 AI calls)   |
 | `npm run lint` / `npm run format`             | ESLint / Prettier                                                    |
+
+## Deploy your own
+
+The live site is two free services: the web page on **Netlify** (static files) and the API on
+**Render** (a Node web service that holds the Gemini key). Both deploy from this repo.
+
+1. **Render (API):** New → Blueprint → pick this repo. Render reads `render.yaml` and asks for two
+   values: `GEMINI_API_KEY` (your key) and `ALLOWED_ORIGIN` (your Netlify address, e.g.
+   `https://your-site.netlify.app`; put a placeholder for now). Note the API's address, e.g.
+   `https://syllaplan-api.onrender.com`.
+2. **Netlify (web page):** Add new site → Import from Git → pick this repo. `netlify.toml` sets
+   the build. Under Site configuration → Environment variables, add `VITE_API_URL` = the Render
+   address, then deploy.
+3. Back in Render, set `ALLOWED_ORIGIN` to the final Netlify address (no trailing slash). Only
+   that site may call the API.
+
+Check it: open `<render address>/api/health`. It should show `"keyConfigured":true` and
+`"limits":{"uploads":3,"quizzes":10}`.
+
+**Demo-site limits.** With `ALLOWED_ORIGIN` set, the API allows each visitor (by IP address)
+**3 syllabus uploads and 10 quizzes a day**, so one visitor can't use up the shared free quota.
+When Gemini's daily quota runs out, the site says so and when it resets (midnight US Pacific); the
+built-in demo keeps working because it uses no AI. Running locally, there are no limits.
+
+**Free hosting sleeps.** Render's free service sleeps after about 15 minutes idle and takes up to a
+minute to wake. The page shows a "Waking up the server" notice meanwhile; the demo works
+straight away.
 
 ## Privacy
 

@@ -1,0 +1,8 @@
+# Netlify build for the Syllaplan web page (static files only; the API runs on Render).
+# Set VITE_API_URL in Netlify's dashboard to the Render address, e.g. https://syllaplan-api.onrender.com
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
