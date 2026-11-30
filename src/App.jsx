@@ -12,7 +12,7 @@ import { usePersistentState } from './usePersistentState.js';
 import { useServer } from './useServer.js';
 import ServerBanner from './components/ServerBanner.jsx';
 import HowItWorks from './components/HowItWorks.jsx';
-import { quotaMessage, WAKING_MESSAGE } from './lib/serverWake.js';
+import { aiUnavailableMessage, quotaMessage, WAKING_MESSAGE } from './lib/serverWake.js';
 import { uploadStage } from './lib/uploadStages.js';
 
 const DEMO_NOTES_CREDIT =
@@ -27,8 +27,7 @@ export default function App() {
   const inflight = useRef(null);
   const server = useServer();
   // The demo site's shared AI quota is used up: say so up front instead of after an upload.
-  const aiMessage =
-    server.health?.ai?.available === false ? quotaMessage(server.health.ai.resetsAt) : null;
+  const aiMessage = aiUnavailableMessage(server.health, now());
 
   /** A refusal from the demo site's quota: show it with the local reset time, update the page. */
   function errorText(err) {
@@ -137,6 +136,7 @@ export default function App() {
     notesInflight.current = ctrl;
     setNotesStatus({ busy: true, error: null, rejected: localRejected });
     try {
+      await untilReady(ctrl.signal); // the free host may be waking up
       const out = await uploadNotes(files, ctrl.signal);
       // Once the server has answered, Cancel no longer applies: the notes are saved. Only a
       // course change stops it. A file uploaded again replaces its earlier copy.
@@ -289,7 +289,9 @@ export default function App() {
               <Upload
                 busy={status.busy}
                 busyLabel={
-                  !status.startedAt && server.state === 'waking' ? WAKING_MESSAGE : status.label
+                  !status.startedAt && server.state !== 'ready' && server.state !== 'checking'
+                    ? WAKING_MESSAGE
+                    : status.label
                 }
                 timed={Boolean(status.startedAt)}
                 aiMessage={aiMessage}

@@ -42,5 +42,19 @@ export function useServer() {
       .catch(() => {});
   }, []);
 
+  // While the AI quota is used up, look again once it resets, so a tab left open unlocks itself.
+  // If that check fails (server asleep), re-render anyway: the reset time alone unlocks the page.
+  const resetsAt = health?.ai?.available === false ? health.ai.resetsAt : null;
+  useEffect(() => {
+    if (!resetsAt) return;
+    const wait = Math.max(0, Date.parse(resetsAt) - Date.now()) + 2000;
+    const timer = setTimeout(() => {
+      getHealth()
+        .then(setHealth)
+        .catch(() => setHealth((h) => ({ ...h })));
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [resetsAt]);
+
   return { state, health, ready, refresh };
 }

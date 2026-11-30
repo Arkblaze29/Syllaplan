@@ -26,7 +26,8 @@ export default function Upload({
     onFile(f);
   }
 
-  const shownError = localError ?? error;
+  // A quota refusal is already explained by the box itself.
+  const shownError = localError ?? (error === aiMessage ? null : error);
 
   return (
     <div className="upload">

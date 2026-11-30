@@ -12,10 +12,6 @@ const dayFormat = new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit',
 });
-const offsetFormat = new Intl.DateTimeFormat('en-US', {
-  timeZone: ZONE,
-  timeZoneName: 'longOffset',
-});
 
 /** "YYYY-MM-DD" of this instant in US Pacific time. */
 export const pacificDay = (date) => dayFormat.format(date);
@@ -24,11 +20,13 @@ export const pacificDay = (date) => dayFormat.format(date);
 export function nextPacificMidnight(date) {
   const [y, m, d] = pacificDay(date).split('-').map(Number);
   const next = new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
-  // Offset at the next day's start (handles a DST change during the day well enough).
-  const probe = new Date(`${next}T12:00:00Z`);
-  const name = offsetFormat.formatToParts(probe).find((p) => p.type === 'timeZoneName').value;
-  const offset = name.replace('GMT', '') || '+00:00';
-  return new Date(`${next}T00:00:00${offset}`);
+  // Midnight is either PST or PDT; clocks change at 02:00, so pick the offset whose instant is
+  // the first moment of `next` in Pacific time.
+  for (const offset of ['-08:00', '-07:00']) {
+    const t = new Date(`${next}T00:00:00${offset}`);
+    if (pacificDay(t) === next && pacificDay(new Date(t - 1)) !== next) return t;
+  }
+  throw new Error(`No Pacific midnight found for ${next}`);
 }
 
 export const LIMIT_MESSAGES = {

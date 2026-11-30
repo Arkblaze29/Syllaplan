@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServerGate, pingServer, quotaMessage } from '../src/lib/serverWake.js';
+import {
+  aiUnavailableMessage,
+  createServerGate,
+  pingServer,
+  quotaMessage,
+} from '../src/lib/serverWake.js';
 
 test('fast server: no waking notice', async () => {
   let woke = 0;
@@ -69,4 +74,16 @@ test('server gate: after giving up, the next ready() tries again', async () => {
   await assert.rejects(gate.ready());
   fail = false;
   assert.deepEqual(await gate.ready(), { ok: true });
+});
+
+test('aiUnavailableMessage: only while the reset time is still ahead', () => {
+  const resetsAt = '2026-12-08T08:00:00.000Z';
+  const health = { ai: { available: false, resetsAt } };
+  assert.equal(
+    aiUnavailableMessage(health, Date.parse(resetsAt) - 1000, 'en-SG'),
+    quotaMessage(resetsAt, 'en-SG'),
+  );
+  assert.equal(aiUnavailableMessage(health, Date.parse(resetsAt) + 1000), null);
+  assert.equal(aiUnavailableMessage({ ai: { available: true, resetsAt: null } }, 0), null);
+  assert.equal(aiUnavailableMessage(null, 0), null);
 });

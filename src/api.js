@@ -17,7 +17,10 @@ async function call(path, { signal, ...init } = {}) {
     if (timeout.aborted) {
       throw new Error('This is taking too long. Please try again in a minute.', { cause: err });
     }
-    throw new Error('Could not reach the server. Is it running?', { cause: err });
+    throw new Error(
+      'Could not reach the server. Check your connection and try again — the demo still works.',
+      { cause: err },
+    );
   }
   const body = await res.json().catch(() => null);
   if (!res.ok) {

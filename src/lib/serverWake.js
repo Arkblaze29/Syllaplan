@@ -72,3 +72,10 @@ export function createServerGate(
     },
   };
 }
+
+/** The "used up" message while the demo site's AI quota is out, or null (also once it has reset). */
+export function aiUnavailableMessage(health, now = Date.now(), locale) {
+  const ai = health?.ai;
+  if (!ai || ai.available !== false || !ai.resetsAt) return null;
+  return now < Date.parse(ai.resetsAt) ? quotaMessage(ai.resetsAt, locale) : null;
+}

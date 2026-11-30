@@ -46,3 +46,16 @@ test('quota used up: refused until the next Pacific midnight', () => {
   assert.deepEqual(g.status(), { available: true, resetsAt: null });
   assert.equal(g.take('3.3.3.3', 'quiz').ok, true);
 });
+
+test('nextPacificMidnight on the eve of a clock change', () => {
+  // 7 Mar 2026 noon PST → midnight 8 Mar is still PST (clocks spring forward at 02:00).
+  assert.equal(
+    nextPacificMidnight(new Date('2026-03-07T20:00:00Z')).toISOString(),
+    '2026-03-08T08:00:00.000Z',
+  );
+  // 31 Oct 2026 noon PDT → midnight 1 Nov is still PDT (clocks fall back at 02:00).
+  assert.equal(
+    nextPacificMidnight(new Date('2026-10-31T19:00:00Z')).toISOString(),
+    '2026-11-01T07:00:00.000Z',
+  );
+});

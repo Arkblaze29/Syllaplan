@@ -136,7 +136,7 @@ function Quiz({ topic, onClose }) {
       {busy ? (
         <p className="working inline" role="status">
           <span className="spinner" aria-hidden />{' '}
-          {server?.state === 'waking'
+          {server && server.state !== 'ready'
             ? 'Waking up the server — this can take up to a minute…'
             : 'Writing your quiz… This usually takes 5–15 seconds.'}{' '}
           <button className="btn small" onClick={() => cancelQuiz(topic.id)}>
