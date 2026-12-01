@@ -556,6 +556,56 @@ test('32: a term on its own line followed by course content is still the course�
   }
 });
 
+test('33 (R001-A): a term under the syllabus title gets the same trailing checks', () => {
+  for (const src of [
+    `Course year: 2026.\nCourse Syllabus\nFall 2025\narchived syllabus.\n${MON}`,
+    `Course year: 2026.\nCourse Syllabus\nFall 2025 archived syllabus.\n${MON}`,
+    `Course year: 2026.\nCourse Syllabus Fall 2025 archived syllabus.\n${MON}`,
+    `Course year: 2026.\nCourse Syllabus Fall 2025\ncohort results.\n${MON}`,
+    // A repeated header whose next line is always the same qualifier is still one clause.
+    `Course year: 2026.\nCourse Syllabus\nFall 2025\narchived syllabus.\nIntro.\nCourse Syllabus\nFall 2025\narchived syllabus.\n${MON}`,
+  ]) {
+    assertWrapHeldBack(src);
+  }
+});
+
+test('34 (R001-B): a line that only starts with a date does not end an open term clause', () => {
+  for (const q of [
+    'September 15 enrolment snapshot.',
+    'Mon, Sep 15 archive export.',
+    'September 15: enrolment snapshot.',
+  ]) {
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025 ${q}\n${MON}`);
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025\n${q}\n${MON}`);
+  }
+});
+
+test('35: title terms with course content, and the demo’s running header, still count', () => {
+  const DEC = 'Day 4 (Mon, Dec 28): Quiz #1';
+  for (const [src, iso, evidence] of [
+    [`Course Syllabus\nFall 2025\n${MON}`, '2025-09-15', MON],
+    [
+      `Course Syllabus\nFall 2025 semester\nMon, Sep 15: Quiz #1`,
+      '2025-09-15',
+      'Mon, Sep 15: Quiz #1',
+    ],
+    // The demo's layout: the title block repeats on every page above different content.
+    [
+      `Course Syllabus\n2026-2027 Winter Abroad at Yonsei\n*Linear Algebra\nIntro.\nCourse Syllabus\n2026-2027 Winter Abroad at Yonsei\n[Weekly Schedule]\n${DEC}`,
+      '2026-12-28',
+      DEC,
+    ],
+  ]) {
+    assert.ok(dateContext(src).termYears, src);
+    const r = pipeline(src, iso, evidence, '2019-01-01');
+    assert.equal(r.a.yearAssumed, undefined, src);
+    assert.deepEqual(r.item.anchor, { date: iso, source: 'syllabus' }, src);
+  }
+  // Seen once, above a line that isn't course content, the title term needs confirming.
+  const once = `Course Syllabus\n2026-2027 Winter Abroad at Yonsei\n*Linear Algebra\n${DEC}`;
+  assert.equal(dateContext(once).termYears, null);
+});
+
 // ---------------------------------------------------------------- confirming the year
 
 test('confirming the year makes it the student’s date, and then it is planned', () => {

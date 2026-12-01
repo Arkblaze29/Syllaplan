@@ -183,27 +183,58 @@ const TERM_BEFORE = /^\s*(?:(?:(?:course|academic)\s+)?(?:term|semester|session|
 const TERM_AFTER = /^\s*(?:semester|term|session|quarter)?\s*$/;
 /** The syllabus's own title, which names the course's term after it. */
 const SYLLABUS_TITLE = /^\s*(?:course\s+)?syllabus\s*[:,–—-]?\s*$/;
+/** After a title's term, the study programme it names: "Winter Abroad at Yonsei". */
+const PROGRAMME =
+  /^\s*(?:(?:study\s+)?abroad|exchange|intensive)(?:\s+(?:program(?:me)?|session))?(?:\s+(?:at|in)\s+\p{L}+)?\s*$/u;
 /**
- * A line that plainly starts new course content, so it can't be the rest of the line above:
- * an item or schedule label ("Quiz #1:", "Instructor:", "Week 2", "Day 4 (Mon, Dec 28):") or
- * a date ("Mon, Sep 15", "September 15"). Anything else may still be the clause going on.
+ * A line that plainly starts new course content, so it can't be the rest of the line above.
+ * Only whole structures count, never a recognised first word or date alone:
+ * - an item or schedule label ending in a colon, or alone on its line ("Quiz #1:",
+ *   "Instructor:", "Week 2", "Day 4 (Mon, Dec 28):");
+ * - a dated row: a date, then a colon or dash, then an item ("Mon, Sep 15: Quiz #1").
+ * "September 15 enrolment snapshot." or "September 15: enrolment snapshot." may still be the
+ * clause going on.
  */
 const LABEL =
   'quiz|exam|midterm|final|test|assignment|homework|hw|project|lab|lecture|class|week|day|session|module|unit|chapter|topic|instructor|professor|lecturer|ta|tutor|office hours|email|room|location|time|schedule|course year';
+const ITEM =
+  'quiz|exam|midterm|final|test|assignment|homework|hw|project|lab|presentation|lecture|class|no class|holiday';
+const DATE_START = `(?:(?:${WEEKDAY_RE})\\.?,?\\s+(?:(?:${MONTH_RE})\\.?\\s+\\d{1,2}|\\d{1,2}(?:/\\d{1,2})?)|(?:${MONTH_RE})\\.?\\s+\\d{1,2})\\b`;
 const NEW_CONTENT = new RegExp(
-  `^(?:[•·*-]\\s*)?(?:(?:${LABEL})(?:\\s*#?\\d+[a-z]?)?(?:\\s*\\([^)]*\\))?\\s*(?::|$)|(?:${WEEKDAY_RE})\\.?,?\\s+(?:(?:${MONTH_RE})\\b|\\d)|(?:${MONTH_RE})\\.?\\s+\\d{1,2}\\b(?!\\d))`,
+  `^(?:[•·*-]\\s*)?(?:(?:${LABEL})(?:\\s*#?\\d+[a-z]?)?(?:\\s*\\([^)]*\\))?\\s*(?::|$)|${DATE_START}\\s*[:-]\\s*(?:${ITEM})\\b)`,
 );
 
+/** The text's lines, with the index of the line each character offset is on. */
+const lineAt = (text, offset) => text.slice(0, offset).split('\n').length - 1;
+
 /**
- * Is the term at match `m` (in line-preserving text) the course's own? Either
- * - it follows the syllabus's title ("Course Syllabus\n2026-2027 Winter Abroad at Yonsei",
- *   "Course Syllabus 2026-2027 Winter"), or
- * - its whole clause is just the term, perhaps labelled ("Term: Fall 2026", "Fall 2026
- *   semester"), and that clause starts cleanly: at the start of the text, after a sentence end,
- *   or below a line that ends one (not "Previously offered\nFall 2020").
- * Any other words in the clause — "Previously offered", "Case study:", "survey", "cohort" —
- * mean it is some other term. A clause left open at the end of its line counts only when the
- * next line plainly starts new content (NEW_CONTENT); otherwise the student confirms the year.
+ * A running header: `header` (one or more whole lines) printed at least twice, above different
+ * lines each time — so the header's last line is complete, not wrapped onto the line below.
+ */
+function isRunningHeader(lines, header) {
+  const below = new Set();
+  let seen = 0;
+  for (let i = 0; i + header.length < lines.length; i++) {
+    if (header.every((h, k) => lines[i + k] === h)) {
+      seen++;
+      below.add(lines[i + header.length]);
+    }
+  }
+  return seen >= 2 && below.size >= 2;
+}
+
+/**
+ * Is the term at match `m` (in line-preserving text) the course's own? Its clause must be just
+ * the term, and must start cleanly:
+ * - after the syllabus's title ("Course Syllabus\n2026-2027 Winter Abroad at Yonsei",
+ *   "Course Syllabus 2026-2027 Winter"), where the study programme may follow it; or
+ * - perhaps labelled ("Term: Fall 2026", "Fall 2026 semester"), at the start of the text,
+ *   after a sentence end, or below a line that ends one (not "Previously offered\nFall 2020").
+ * Any other words in the clause — "Previously offered", "Case study:", "survey", "cohort",
+ * "archived syllabus" — mean it is some other term. A clause left open at the end of its line
+ * counts only when the next line plainly starts new content (NEW_CONTENT), or, under the
+ * title, when the title block is a running header above different lines on each page.
+ * Otherwise the student confirms the year.
  */
 function isCourseTerm(text, m) {
   const lineStart = text.lastIndexOf('\n', m.index - 1) + 1;
@@ -211,29 +242,31 @@ function isCourseTerm(text, m) {
   const line = text.slice(lineStart, lineEnd);
   const at = m.index - lineStart;
   const after = at + m[0].length;
-  const lineAbove = () =>
-    text.slice(text.lastIndexOf('\n', lineStart - 2) + 1, lineStart - 1).trimEnd();
+  const lines = text.split('\n');
+  const n = lineAt(text, lineStart);
 
-  if (SYLLABUS_TITLE.test(line.slice(0, at))) return true;
-  if (!line.slice(0, at).trim() && lineStart > 0 && SYLLABUS_TITLE.test(lineAbove())) return true;
+  const titleOnLine = SYLLABUS_TITLE.test(line.slice(0, at));
+  const titleAbove = !line.slice(0, at).trim() && n > 0 && SYLLABUS_TITLE.test(lines[n - 1]);
 
   const ends = [...line.slice(0, at).matchAll(/[.;!?](?=\s)/g)];
   const start = ends.length ? ends.at(-1).index + 1 : 0;
   const next = line.slice(after).search(/[.;!?](?=\s|$)/);
   const end = next < 0 ? line.length : after + next;
-  if (!TERM_BEFORE.test(line.slice(start, at)) || !TERM_AFTER.test(line.slice(after, end))) {
-    return false;
+  const tail = line.slice(after, end);
+  if (titleOnLine || titleAbove) {
+    if (!TERM_AFTER.test(tail) && !PROGRAMME.test(tail)) return false;
+  } else {
+    if (!TERM_BEFORE.test(line.slice(start, at)) || !TERM_AFTER.test(tail)) return false;
+    if (!(ends.length > 0 || n === 0 || /[.;!?]$/.test(lines[n - 1].trimEnd()))) return false;
   }
+
   // No sentence end after the term on its line: a PDF wrap may carry the clause on
-  // ("Fall 2025\ncohort results."), so the next line must plainly start something new.
-  if (next < 0 && lineEnd < text.length) {
-    const lineBelow = text.slice(
-      lineEnd + 1,
-      (text.indexOf('\n', lineEnd + 1) + 1 || text.length + 1) - 1,
-    );
-    if (!NEW_CONTENT.test(lineBelow.trim())) return false;
+  // ("Fall 2025\ncohort results."), so the line below must plainly start something new.
+  if (next < 0 && n + 1 < lines.length && !NEW_CONTENT.test(lines[n + 1].trim())) {
+    const header = titleAbove ? [lines[n - 1], line] : [line];
+    if (!(titleOnLine || titleAbove) || !isRunningHeader(lines, header)) return false;
   }
-  return ends.length > 0 || lineStart === 0 || /[.;!?]$/.test(lineAbove());
+  return true;
 }
 
 /**
