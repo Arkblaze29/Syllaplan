@@ -187,41 +187,25 @@ const SYLLABUS_TITLE = /^\s*(?:course\s+)?syllabus\s*[:,–—-]?\s*$/;
 const PROGRAMME =
   /^\s*(?:(?:study\s+)?abroad|exchange|intensive)(?:\s+(?:program(?:me)?|session))?(?:\s+(?:at|in)\s+\p{L}+)?\s*$/u;
 /**
- * A line that plainly starts new course content, so it can't be the rest of the line above.
- * Only whole structures count, never a recognised first word or date alone:
- * - an item or schedule label ending in a colon, or alone on its line ("Quiz #1:",
- *   "Instructor:", "Week 2", "Day 4 (Mon, Dec 28):");
- * - a dated row: a date, then a colon or dash, then an item ("Mon, Sep 15: Quiz #1").
- * "September 15 enrolment snapshot." or "September 15: enrolment snapshot." may still be the
- * clause going on.
+ * A line that is, from start to end, one schedule row, so it can't be the rest of the line
+ * above. The whole line must fit; a recognised first word, label or date is never enough
+ * ("September 15: class enrolment snapshot.", "Week 3: cohort survey results." may still be
+ * the clause going on). The rows:
+ * - a row label alone: "Week 2", "Day 4 (Mon, Dec 28)";
+ * - a row label and a date: "Quiz #1: Tuesday, September 15.";
+ * - a date and a row label: "Mon, Sep 15: Quiz #1";
+ * - two row labels: "Day 4 (Mon, Dec 28): Quiz #1".
  */
-const LABEL =
-  'quiz|exam|midterm|final|test|assignment|homework|hw|project|lab|lecture|class|week|day|session|module|unit|chapter|topic|instructor|professor|lecturer|ta|tutor|office hours|email|room|location|time|schedule|course year';
-const ITEM =
-  'quiz|exam|midterm|final|test|assignment|homework|hw|project|lab|presentation|lecture|class|no class|holiday';
-const DATE_START = `(?:(?:${WEEKDAY_RE})\\.?,?\\s+(?:(?:${MONTH_RE})\\.?\\s+\\d{1,2}|\\d{1,2}(?:/\\d{1,2})?)|(?:${MONTH_RE})\\.?\\s+\\d{1,2})\\b`;
-const NEW_CONTENT = new RegExp(
-  `^(?:[•·*-]\\s*)?(?:(?:${LABEL})(?:\\s*#?\\d+[a-z]?)?(?:\\s*\\([^)]*\\))?\\s*(?::|$)|${DATE_START}\\s*[:-]\\s*(?:${ITEM})\\b)`,
+const ROW_WORD =
+  'quiz|exam|midterm|final|test|assignment|homework|hw|project|lab|presentation|lecture|class|week|day|session|module|unit|chapter';
+const ROW_HEAD = `(?:${ROW_WORD})(?:\\s*#?\\d+[a-z]?)?(?:\\s*\\([^()]*\\))?`;
+const ROW_DATE = `(?:(?:${WEEKDAY_RE})\\.?,?\\s+)?(?:(?:${MONTH_RE})\\.?\\s+\\d{1,2}(?:,?\\s+\\d{4})?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)`;
+const SCHEDULE_ROW = new RegExp(
+  `^(?:[•·*-]\\s*)?(?:${ROW_HEAD}|${ROW_HEAD}\\s*:\\s*${ROW_DATE}|${ROW_DATE}\\s*[:-]\\s*${ROW_HEAD}|${ROW_HEAD}\\s*:\\s*${ROW_HEAD})\\s*[.;]?$`,
 );
 
-/** The text's lines, with the index of the line each character offset is on. */
+/** The index of the line a character offset is on. */
 const lineAt = (text, offset) => text.slice(0, offset).split('\n').length - 1;
-
-/**
- * A running header: `header` (one or more whole lines) printed at least twice, above different
- * lines each time — so the header's last line is complete, not wrapped onto the line below.
- */
-function isRunningHeader(lines, header) {
-  const below = new Set();
-  let seen = 0;
-  for (let i = 0; i + header.length < lines.length; i++) {
-    if (header.every((h, k) => lines[i + k] === h)) {
-      seen++;
-      below.add(lines[i + header.length]);
-    }
-  }
-  return seen >= 2 && below.size >= 2;
-}
 
 /**
  * Is the term at match `m` (in line-preserving text) the course's own? Its clause must be just
@@ -232,9 +216,8 @@ function isRunningHeader(lines, header) {
  *   after a sentence end, or below a line that ends one (not "Previously offered\nFall 2020").
  * Any other words in the clause — "Previously offered", "Case study:", "survey", "cohort",
  * "archived syllabus" — mean it is some other term. A clause left open at the end of its line
- * counts only when the next line plainly starts new content (NEW_CONTENT), or, under the
- * title, when the title block is a running header above different lines on each page.
- * Otherwise the student confirms the year.
+ * counts only when the whole next line is a schedule row (SCHEDULE_ROW): a PDF line wrap can
+ * hide any other qualifier, so otherwise the student confirms the year.
  */
 function isCourseTerm(text, m) {
   const lineStart = text.lastIndexOf('\n', m.index - 1) + 1;
@@ -261,11 +244,8 @@ function isCourseTerm(text, m) {
   }
 
   // No sentence end after the term on its line: a PDF wrap may carry the clause on
-  // ("Fall 2025\ncohort results."), so the line below must plainly start something new.
-  if (next < 0 && n + 1 < lines.length && !NEW_CONTENT.test(lines[n + 1].trim())) {
-    const header = titleAbove ? [lines[n - 1], line] : [line];
-    if (!(titleOnLine || titleAbove) || !isRunningHeader(lines, header)) return false;
-  }
+  // ("Fall 2025\ncohort results."), so the whole line below must be a schedule row.
+  if (next < 0 && n + 1 < lines.length && !SCHEDULE_ROW.test(lines[n + 1].trim())) return false;
   return true;
 }
 

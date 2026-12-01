@@ -540,12 +540,12 @@ test('31: a qualifier spread over several following lines does not either', () =
   }
 });
 
-test('32: a term on its own line followed by course content is still the course’s', () => {
+test('32: a term on its own line followed by a schedule row is still the course’s', () => {
   for (const [src, iso, evidence] of [
     [`Fall 2025\n${MON}`, '2025-09-15', MON],
     [`Course year: 2026.\nFall 2025\n${MON}`, '2025-09-15', MON],
-    [`Linear Algebra.\nFall 2025\nInstructor: Dr. Lee\n${MON}`, '2025-09-15', MON],
-    [`Term: Fall 2025\nWeek 1: Vectors.\n${MON}`, '2025-09-15', MON],
+    [`Linear Algebra.\nFall 2025\nWeek 1: Monday, September 8.\n${MON}`, '2025-09-15', MON],
+    [`Term: Fall 2025\nWeek 1\n${MON}`, '2025-09-15', MON],
     [`Fall 2025 semester\nMon, Sep 15: Quiz #1`, '2025-09-15', 'Mon, Sep 15: Quiz #1'],
     [`Fall 2025.\ncohort results follow below.\n${MON}`, '2025-09-15', MON],
   ]) {
@@ -553,6 +553,14 @@ test('32: a term on its own line followed by course content is still the course�
     const r = pipeline(src, iso, evidence, '2019-01-01');
     assert.equal(r.a.yearAssumed, undefined, src);
     assert.deepEqual(r.item.anchor, { date: iso, source: 'syllabus' }, src);
+  }
+  // Deliberately conservative since round 3: a label followed by free text isn't a whole row,
+  // so these real-looking layouts now ask the student to confirm the year.
+  for (const src of [
+    `Course year: 2026.\nFall 2025\nInstructor: Dr. Lee\n${MON}`,
+    `Course year: 2026.\nTerm: Fall 2025\nWeek 1: Vectors.\n${MON}`,
+  ]) {
+    assertWrapHeldBack(src);
   }
 });
 
@@ -580,7 +588,7 @@ test('34 (R001-B): a line that only starts with a date does not end an open term
   }
 });
 
-test('35: title terms with course content, and the demo’s running header, still count', () => {
+test('35: title terms followed by a schedule row still count', () => {
   const DEC = 'Day 4 (Mon, Dec 28): Quiz #1';
   for (const [src, iso, evidence] of [
     [`Course Syllabus\nFall 2025\n${MON}`, '2025-09-15', MON],
@@ -589,21 +597,42 @@ test('35: title terms with course content, and the demo’s running header, stil
       '2025-09-15',
       'Mon, Sep 15: Quiz #1',
     ],
-    // The demo's layout: the title block repeats on every page above different content.
-    [
-      `Course Syllabus\n2026-2027 Winter Abroad at Yonsei\n*Linear Algebra\nIntro.\nCourse Syllabus\n2026-2027 Winter Abroad at Yonsei\n[Weekly Schedule]\n${DEC}`,
-      '2026-12-28',
-      DEC,
-    ],
+    [`Course Syllabus\n2026-2027 Winter Abroad at Yonsei\n${DEC}`, '2026-12-28', DEC],
   ]) {
     assert.ok(dateContext(src).termYears, src);
     const r = pipeline(src, iso, evidence, '2019-01-01');
     assert.equal(r.a.yearAssumed, undefined, src);
     assert.deepEqual(r.item.anchor, { date: iso, source: 'syllabus' }, src);
   }
-  // Seen once, above a line that isn't course content, the title term needs confirming.
+  // Above a line that isn't a schedule row the title term needs confirming, however often the
+  // title block repeats (the demo's own layout: round 3 removed the running-header exception).
   const once = `Course Syllabus\n2026-2027 Winter Abroad at Yonsei\n*Linear Algebra\n${DEC}`;
-  assert.equal(dateContext(once).termYears, null);
+  const repeated = `Course Syllabus\n2026-2027 Winter Abroad at Yonsei\n*Linear Algebra\nIntro.\nCourse Syllabus\n2026-2027 Winter Abroad at Yonsei\n[Weekly Schedule]\n${DEC}`;
+  for (const src of [once, repeated]) {
+    assert.equal(dateContext(src).termYears, null, src);
+    const r = pipeline(src, '2026-12-28', DEC, '2019-01-01');
+    assert.equal(r.a.yearAssumed, true, src);
+    assertHeldBack(r, src);
+    assertConfirmable(r, '2026-12-28', '2019-01-01');
+  }
+});
+
+test('36 (R001-A/B round 2): repetition or a recognised first word never ends an open clause', () => {
+  // A repeated title block above different qualifiers is still an unclear clause.
+  assertWrapHeldBack(
+    `Course year: 2026.\nCourse Syllabus\nFall 2025\narchived syllabus.\nIntro.\nCourse Syllabus\nFall 2025\ncohort results.\n${MON}`,
+  );
+  // A date, label or item word at the start of the line doesn't make the rest course content.
+  for (const q of [
+    'September 15: class enrolment snapshot.',
+    'Mon, Sep 15 - lab equipment inventory.',
+    'Week 3: cohort survey results.',
+    'Quiz #1: archived answer key.',
+    'Instructor: emeritus cohort.',
+  ]) {
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025 ${q}\n${MON}`);
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025\n${q}\n${MON}`);
+  }
 });
 
 // ---------------------------------------------------------------- confirming the year
@@ -665,8 +694,9 @@ test('d: the demo syllabus still verifies every dated item, from its own evidenc
     [ctx.span.min, ctx.span.max].map((d) => d.toISOString().slice(0, 10)),
     ['2027-01-04', '2027-01-08'],
   );
-  // "Course Syllabus 2026-2027 Winter", printed in every page header.
-  assert.deepEqual(ctx.termYears, [2026, 2027]);
+  // "Course Syllabus\n2026-2027 Winter Abroad at Yonsei" sits above lines that aren't schedule
+  // rows, so it may be a wrapped clause: the term no longer settles years (R001 round 3).
+  assert.equal(ctx.termYears, null);
   const { outline } = JSON.parse(await readFile('demo/extraction.json', 'utf8'));
   const items = [
     ...outline.sessions.map((s) => [s.date, s.evidence, [s.label]]),
@@ -682,11 +712,11 @@ test('d: the demo syllabus still verifies every dated item, from its own evidenc
     return tally;
   };
   assert.deepEqual(tallyWith(ctx), { verified: 37, yearAssumed: 0, rejected: 0 });
-  // Without any range: the 34 that print a weekday ("Day 4 (Mon, Dec 28)") still verify from
-  // the term alone; the 3 that don't would need confirming.
+  // The course range alone settles every year. Without it, nothing else does: all 37 would
+  // need confirming (before round 3 the term settled the 34 with a printed weekday).
   assert.deepEqual(tallyWith({ ...ctx, span: null }), {
-    verified: 34,
-    yearAssumed: 3,
+    verified: 0,
+    yearAssumed: 37,
     rejected: 0,
   });
 });
