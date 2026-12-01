@@ -9,6 +9,7 @@ export default function Upload({
   aiMessage,
   error,
   file,
+  compact = false,
   onFile,
   onDemo,
   onCancel,
@@ -32,7 +33,7 @@ export default function Upload({
   return (
     <div className="upload">
       <div
-        className={`dropzone${drag ? ' drag' : ''}${busy ? ' busy' : ''}`}
+        className={`dropzone${drag ? ' drag' : ''}${busy ? ' busy' : ''}${compact ? ' compact' : ''}`}
         onDragOver={(e) => {
           e.preventDefault();
           if (!busy) setDrag(true);
@@ -54,6 +55,19 @@ export default function Upload({
             <button className="btn small" onClick={onCancel}>
               Cancel
             </button>
+          </div>
+        ) : compact && !aiMessage ? (
+          // A result is showing: one row, so the result isn't pushed below the fold.
+          <div className="compact-row">
+            <span className="hint">Drop another syllabus PDF here, or</span>
+            <div className="actions">
+              <button className="btn small primary" onClick={() => input.current?.click()}>
+                Choose a PDF
+              </button>
+              <button className="btn small" onClick={onDemo}>
+                Try the demo syllabus
+              </button>
+            </div>
           </div>
         ) : (
           <>

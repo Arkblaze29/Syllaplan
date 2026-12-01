@@ -183,6 +183,16 @@ const TERM_BEFORE = /^\s*(?:(?:(?:course|academic)\s+)?(?:term|semester|session|
 const TERM_AFTER = /^\s*(?:semester|term|session|quarter)?\s*$/;
 /** The syllabus's own title, which names the course's term after it. */
 const SYLLABUS_TITLE = /^\s*(?:course\s+)?syllabus\s*[:,–—-]?\s*$/;
+/**
+ * A line that plainly starts new course content, so it can't be the rest of the line above:
+ * an item or schedule label ("Quiz #1:", "Instructor:", "Week 2", "Day 4 (Mon, Dec 28):") or
+ * a date ("Mon, Sep 15", "September 15"). Anything else may still be the clause going on.
+ */
+const LABEL =
+  'quiz|exam|midterm|final|test|assignment|homework|hw|project|lab|lecture|class|week|day|session|module|unit|chapter|topic|instructor|professor|lecturer|ta|tutor|office hours|email|room|location|time|schedule|course year';
+const NEW_CONTENT = new RegExp(
+  `^(?:[•·*-]\\s*)?(?:(?:${LABEL})(?:\\s*#?\\d+[a-z]?)?(?:\\s*\\([^)]*\\))?\\s*(?::|$)|(?:${WEEKDAY_RE})\\.?,?\\s+(?:(?:${MONTH_RE})\\b|\\d)|(?:${MONTH_RE})\\.?\\s+\\d{1,2}\\b(?!\\d))`,
+);
 
 /**
  * Is the term at match `m` (in line-preserving text) the course's own? Either
@@ -192,7 +202,8 @@ const SYLLABUS_TITLE = /^\s*(?:course\s+)?syllabus\s*[:,–—-]?\s*$/;
  *   semester"), and that clause starts cleanly: at the start of the text, after a sentence end,
  *   or below a line that ends one (not "Previously offered\nFall 2020").
  * Any other words in the clause — "Previously offered", "Case study:", "survey", "cohort" —
- * mean it is some other term.
+ * mean it is some other term. A clause left open at the end of its line counts only when the
+ * next line plainly starts new content (NEW_CONTENT); otherwise the student confirms the year.
  */
 function isCourseTerm(text, m) {
   const lineStart = text.lastIndexOf('\n', m.index - 1) + 1;
@@ -212,6 +223,15 @@ function isCourseTerm(text, m) {
   const end = next < 0 ? line.length : after + next;
   if (!TERM_BEFORE.test(line.slice(start, at)) || !TERM_AFTER.test(line.slice(after, end))) {
     return false;
+  }
+  // No sentence end after the term on its line: a PDF wrap may carry the clause on
+  // ("Fall 2025\ncohort results."), so the next line must plainly start something new.
+  if (next < 0 && lineEnd < text.length) {
+    const lineBelow = text.slice(
+      lineEnd + 1,
+      (text.indexOf('\n', lineEnd + 1) + 1 || text.length + 1) - 1,
+    );
+    if (!NEW_CONTENT.test(lineBelow.trim())) return false;
   }
   return ends.length > 0 || lineStart === 0 || /[.;!?]$/.test(lineAbove());
 }

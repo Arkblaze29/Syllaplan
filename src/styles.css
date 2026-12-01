@@ -48,6 +48,8 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
+    /* Native controls (checkboxes, selects, scrollbars) follow the dark theme too. */
+    color-scheme: dark;
     --kind-study: #7f9cff;
     --kind-review: #b294f2;
     --kind-exam: #f0a050;
@@ -259,6 +261,20 @@ summary:focus-visible {
     border-color 0.15s,
     background 0.15s;
 }
+/* Once a result is showing: one compact row instead of the big landing box. */
+.dropzone.compact {
+  padding: var(--s3) var(--s4);
+}
+.compact-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s3);
+}
+.compact-row .hint {
+  margin: 0;
+}
 .dropzone.drag {
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -423,6 +439,8 @@ input[type='date'] {
 .grid-fields :is(input, select, textarea) {
   min-width: 0;
   max-width: 100%;
+  /* The label is 13px; the field inside it matches every other field. */
+  font-size: 1rem;
 }
 .grid-fields .span-2 {
   grid-column: span 2;
@@ -936,9 +954,18 @@ input[type='date'] {
 }
 .quiz-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+}
+/* The title keeps a readable width; on a phone the button moves below it instead of
+   squeezing into a three-line block beside it. */
+.quiz-head > strong {
+  flex: 1 1 16rem;
+}
+.quiz-head .btn {
+  white-space: nowrap;
 }
 .quiz-actions {
   display: inline-flex;

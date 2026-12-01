@@ -26,10 +26,11 @@ export function QuizButton({ topicId, where }) {
 export function QuizSlot({ topic, where }) {
   const ctx = useQuiz();
   if (!ctx || !topic || ctx.open?.topicId !== topic.id || ctx.open?.where !== where) return null;
-  return <Quiz topic={topic} onClose={() => ctx.setOpen(null)} />;
+  // Closed by the row's own "Close quiz" button (QuizButton), right above the panel.
+  return <Quiz topic={topic} />;
 }
 
-function Quiz({ topic, onClose }) {
+function Quiz({ topic }) {
   const {
     course,
     notesPages,
@@ -118,9 +119,6 @@ function Quiz({ topic, onClose }) {
               Regenerate (1 AI request)
             </button>
           )}
-          <button className="icon" aria-label="Close quiz" onClick={onClose}>
-            ✕
-          </button>
         </span>
       </header>
 

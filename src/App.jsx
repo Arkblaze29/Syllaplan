@@ -300,6 +300,7 @@ export default function App() {
                 aiMessage={aiMessage}
                 error={status.error}
                 file={result?.file}
+                compact={Boolean(result)}
                 onFile={upload}
                 onDemo={loadDemo}
                 onCancel={() => inflight.current?.abort()}

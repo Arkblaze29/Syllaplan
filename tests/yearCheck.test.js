@@ -366,7 +366,7 @@ test('19: an item’s own printed weekday and the course’s one term settle its
   for (const [src, iso, evidence] of [
     // A schedule table whose rows are not trusted: the item's own weekday settles it.
     [
-      'Fall 2026\nMATERIAL & ASSIGNMENTS\nREFERENCE\nWEEK 2\nSeptember 7, 2026 ~\nSeptember 11, 2026\nhworks.com\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nDay 9 (Tue, Sep 15): Quiz #1',
+      'Fall 2026\nWEEK 2\nSeptember 7, 2026 ~\nSeptember 11, 2026\nhworks.com\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nDay 9 (Tue, Sep 15): Quiz #1',
       '2026-09-15',
       'Day 9 (Tue, Sep 15): Quiz #1',
     ],
@@ -387,6 +387,13 @@ test('19: an item’s own printed weekday and the course’s one term settle its
     assert.equal(r.a.yearAssumed, undefined, src);
     assert.deepEqual(r.item.anchor, { date: iso, source: 'syllabus' }, src);
   }
+  // A term above an unrecognised heading line may be a wrapped clause (R001): confirm instead.
+  const table =
+    'Fall 2026\nMATERIAL & ASSIGNMENTS\nREFERENCE\nWEEK 2\nSeptember 7, 2026 ~\nSeptember 11, 2026\nhworks.com\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nDay 9 (Tue, Sep 15): Quiz #1';
+  const held = pipeline(table, '2026-09-15', 'Day 9 (Tue, Sep 15): Quiz #1');
+  assert.equal(held.a.yearAssumed, true);
+  assertHeldBack(held, 'term above a heading');
+  assertConfirmable(held, '2026-09-15');
   // A weekday that fits another year: rejected, as before.
   assert.equal(
     check('Fall 2026. Tue, Sep 15: Quiz #1', '2024-09-15', 'Tue, Sep 15: Quiz #1').ok,
@@ -495,6 +502,58 @@ test('27: the course’s own term with the item’s weekday still settles the ye
     '2019-01-01',
   );
   assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' });
+});
+
+// ------------------------------------------------- a qualifier wrapped after the term (R001)
+
+const MON = 'Quiz #1: Monday, September 15.';
+
+/** Held back before confirmation, and planned as the student's date after it. */
+function assertWrapHeldBack(src) {
+  assert.equal(dateContext(src).termYears, null, src);
+  const r = pipeline(src, '2025-09-15', MON, '2019-01-01');
+  assert.equal(r.a.yearAssumed, true, src);
+  assert.equal(r.needs.reason, 'year-unconfirmed', src);
+  assertHeldBack(r, src);
+  assertConfirmable(r, '2025-09-15', '2019-01-01');
+}
+
+test('28–29: a trailing qualifier held the year back on one line, and still does wrapped', () => {
+  for (const q of ['cohort results.', 'archived syllabus.']) {
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025 ${q}\n${MON}`);
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025\n${q}\n${MON}`);
+  }
+});
+
+test('30: other trailing qualifiers, wrapped or not, do not make a term the course’s', () => {
+  for (const q of ['enrolment report.', 'exchange programme (discontinued).', 'semester survey.']) {
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025 ${q}\n${MON}`);
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025\n${q}\n${MON}`);
+  }
+  // A labelled term continued on the next line is no different.
+  assertWrapHeldBack(`Course year: 2026.\nTerm: Fall 2025\ncohort results.\n${MON}`);
+});
+
+test('31: a qualifier spread over several following lines does not either', () => {
+  for (const tail of ['cohort\nresults.', 'archived\nsyllabus\n(not current).']) {
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025\n${tail}\n${MON}`);
+  }
+});
+
+test('32: a term on its own line followed by course content is still the course’s', () => {
+  for (const [src, iso, evidence] of [
+    [`Fall 2025\n${MON}`, '2025-09-15', MON],
+    [`Course year: 2026.\nFall 2025\n${MON}`, '2025-09-15', MON],
+    [`Linear Algebra.\nFall 2025\nInstructor: Dr. Lee\n${MON}`, '2025-09-15', MON],
+    [`Term: Fall 2025\nWeek 1: Vectors.\n${MON}`, '2025-09-15', MON],
+    [`Fall 2025 semester\nMon, Sep 15: Quiz #1`, '2025-09-15', 'Mon, Sep 15: Quiz #1'],
+    [`Fall 2025.\ncohort results follow below.\n${MON}`, '2025-09-15', MON],
+  ]) {
+    assert.ok(dateContext(src).termYears, src);
+    const r = pipeline(src, iso, evidence, '2019-01-01');
+    assert.equal(r.a.yearAssumed, undefined, src);
+    assert.deepEqual(r.item.anchor, { date: iso, source: 'syllabus' }, src);
+  }
 });
 
 // ---------------------------------------------------------------- confirming the year
