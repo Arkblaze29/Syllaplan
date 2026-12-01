@@ -177,21 +177,64 @@ const TERM = new RegExp(
   'g',
 );
 
+/** Allowed right before a term in its clause: nothing, or a term label ("Term:", "Semester:"). */
+const TERM_BEFORE = /^\s*(?:(?:(?:course|academic)\s+)?(?:term|semester|session|quarter)\s*:\s*)?$/;
+/** Allowed right after it: nothing, or the kind of term ("Fall 2026 semester"). */
+const TERM_AFTER = /^\s*(?:semester|term|session|quarter)?\s*$/;
+/** The syllabus's own title, which names the course's term after it. */
+const SYLLABUS_TITLE = /^\s*(?:course\s+)?syllabus\s*[:,–—-]?\s*$/;
+
 /**
- * The years of the one term the syllabus prints: [first, last] — a single-year term allows
- * the year either side (a winter term across New Year, January finals). null if no term, or
- * if two different terms are printed (a "previously offered Fall 2020").
+ * Is the term at match `m` (in line-preserving text) the course's own? Either
+ * - it follows the syllabus's title ("Course Syllabus\n2026-2027 Winter Abroad at Yonsei",
+ *   "Course Syllabus 2026-2027 Winter"), or
+ * - its whole clause is just the term, perhaps labelled ("Term: Fall 2026", "Fall 2026
+ *   semester"), and that clause starts cleanly: at the start of the text, after a sentence end,
+ *   or below a line that ends one (not "Previously offered\nFall 2020").
+ * Any other words in the clause — "Previously offered", "Case study:", "survey", "cohort" —
+ * mean it is some other term.
  */
-function termYears(norm) {
-  const found = new Set();
-  for (const m of norm.matchAll(TERM)) {
+function isCourseTerm(text, m) {
+  const lineStart = text.lastIndexOf('\n', m.index - 1) + 1;
+  const lineEnd = text.indexOf('\n', m.index) < 0 ? text.length : text.indexOf('\n', m.index);
+  const line = text.slice(lineStart, lineEnd);
+  const at = m.index - lineStart;
+  const after = at + m[0].length;
+  const lineAbove = () =>
+    text.slice(text.lastIndexOf('\n', lineStart - 2) + 1, lineStart - 1).trimEnd();
+
+  if (SYLLABUS_TITLE.test(line.slice(0, at))) return true;
+  if (!line.slice(0, at).trim() && lineStart > 0 && SYLLABUS_TITLE.test(lineAbove())) return true;
+
+  const ends = [...line.slice(0, at).matchAll(/[.;!?](?=\s)/g)];
+  const start = ends.length ? ends.at(-1).index + 1 : 0;
+  const next = line.slice(after).search(/[.;!?](?=\s|$)/);
+  const end = next < 0 ? line.length : after + next;
+  if (!TERM_BEFORE.test(line.slice(start, at)) || !TERM_AFTER.test(line.slice(after, end))) {
+    return false;
+  }
+  return ends.length > 0 || lineStart === 0 || /[.;!?]$/.test(lineAbove());
+}
+
+/**
+ * The years of the course's own term: [first, last] — a single-year term allows the year
+ * either side (a winter term across New Year, January finals). null unless exactly one term
+ * is the course's (see isCourseTerm) and no other term printed anywhere disagrees with it
+ * ("Fall 2026 … previously offered Fall 2020" settles nothing).
+ */
+function termYears(text) {
+  const owned = new Set();
+  const all = new Set();
+  for (const m of text.matchAll(TERM)) {
     const a = +(m[1] ?? m[3]);
     const bRaw = m[2] ?? m[4];
     const b = bRaw ? (bRaw.length === 2 ? Math.floor(a / 100) * 100 + +bRaw : +bRaw) : null;
-    found.add(b && b > a && b - a <= 1 ? `${a}-${b}` : `${a - 1}-${a + 1}`);
+    const years = b && b > a && b - a <= 1 ? `${a}-${b}` : `${a - 1}-${a + 1}`;
+    all.add(years);
+    if (isCourseTerm(text, m)) owned.add(years);
   }
-  if (found.size !== 1) return null;
-  return [...found][0].split('-').map(Number);
+  if (owned.size !== 1 || all.size !== 1) return null;
+  return [...owned][0].split('-').map(Number);
 }
 
 /**
@@ -242,7 +285,7 @@ export function dateContext(sourceText) {
   return {
     span,
     courseYears: latest ? [latest - 1, latest + 1] : null,
-    termYears: termYears(norm),
+    termYears: termYears(lines),
     order,
   };
 }
@@ -427,16 +470,17 @@ export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
     for (let y = first; y <= last; y++) if (inSpan(y)) possible++;
     return possible === 1 || weekdayPins ? { ok: true } : { ok: true, yearAssumed: true };
   }
-  if (weekdayPins) return { ok: true };
+  // Years printed in the syllabus rule a year out before the weekday can settle it: the
+  // weekday never overrides contrary evidence.
   if (ctx.courseYears) {
     const [lo, hi] = ctx.courseYears;
     const y = d.getUTCFullYear();
     if (y < lo || y > hi) {
       return { ok: false, reason: `the syllabus is for ${lo + 1}, not ${y}` };
     }
-    // A year printed elsewhere (a term, a textbook edition) only narrows the range: the date's
-    // own year is still a guess, so the student confirms it.
-    return { ok: true, yearAssumed: true };
   }
+  if (weekdayPins) return { ok: true };
+  // A year printed elsewhere (a term, a textbook edition) only narrows the range: the date's own
+  // year is still a guess, so the student confirms it.
   return { ok: true, yearAssumed: true };
 }

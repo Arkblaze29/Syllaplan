@@ -118,7 +118,7 @@ test('a course range covering two Septembers leaves the year to the student', ()
 // ---------------------------------------------------------------- unrelated date ranges
 
 /** The student confirms the held-back year: then it is planned as their date. */
-function assertConfirmable(r, iso) {
+function assertConfirmable(r, iso, from = EARLY) {
   const outline = {
     ...r.outline,
     assessments: [{ ...r.a, date: iso, yearAssumed: false, yearConfirmed: true }],
@@ -128,7 +128,7 @@ function assertConfirmable(r, iso) {
     source: 'user',
     via: 'own',
   });
-  const after = planned(outline, r.a.id);
+  const after = planned(outline, r.a.id, from);
   assert.equal(after.item.date, iso);
   assert.deepEqual(after.item.anchor, { date: iso, source: 'user' });
   assert.equal(after.needs, null);
@@ -405,6 +405,96 @@ test('20: a weekday alone, or with two different terms, does not settle the year
     assertHeldBack(r, src);
     assertConfirmable(r, '2026-09-15');
   }
+});
+
+// ---------------------------------------------------------------- whose term it is
+
+const TUE = 'Quiz #1: Tuesday, September 15.';
+
+test('21–22: a previously offered or case-study term does not settle a weekday date', () => {
+  for (const src of [
+    `Course year: 2026.\nPreviously offered Fall 2020.\n${TUE}`,
+    `Course year: 2026.\nCase study: Fall 2020 survey.\n${TUE}`,
+  ]) {
+    assert.equal(dateContext(src).termYears, null, src);
+    const v = check(src, '2020-09-15', TUE);
+    assert.ok(!v.ok || v.yearAssumed, `${src} ${JSON.stringify(v)}`);
+    assertHeldBack(pipeline(src, '2020-09-15', TUE, '2019-01-01'), src);
+  }
+});
+
+test('23: a lone historical or unrelated term is not the course’s just for being the only one', () => {
+  for (const src of [
+    `Archived from Spring 2020.\n${TUE}`,
+    `Survey of Fall 2020 enrolments.\n${TUE}`,
+    `Fall 2020 cohort results.\n${TUE}`,
+  ]) {
+    assert.equal(dateContext(src).termYears, null, src);
+    const r = pipeline(src, '2020-09-15', TUE, '2019-01-01');
+    assert.equal(r.a.yearAssumed, true, src);
+    assertHeldBack(r, src);
+    assertConfirmable(r, '2020-09-15', '2019-01-01');
+  }
+});
+
+test('24: an unrelated term inside the course-year window does not settle it either', () => {
+  // Monday, September 15 is 2025 alone among 2024–2026; 2025 is also within courseYears.
+  const MON = 'Quiz #1: Monday, September 15.';
+  const src = `Course year: 2026.\nCase study: Fall 2025 survey.\n${MON}`;
+  assert.deepEqual(dateContext(src).courseYears, [2025, 2027]);
+  const r = pipeline(src, '2025-09-15', MON, '2019-01-01');
+  assert.equal(r.a.yearAssumed, true);
+  assert.equal(r.needs.reason, 'year-unconfirmed');
+  assertHeldBack(r, 'case study 2025');
+  assertConfirmable(r, '2025-09-15');
+});
+
+test('25: a qualified term wrapped over lines is not the course’s', () => {
+  for (const src of [
+    `Course year: 2026.\nPreviously offered\nFall 2020.\n${TUE}`,
+    `Course year: 2026.\nCase study data from\nFall 2020.\n${TUE}`,
+    `Course year: 2026.\nArchived\nTerm: Fall 2020.\n${TUE}`,
+  ]) {
+    assert.equal(dateContext(src).termYears, null, src);
+    assertHeldBack(pipeline(src, '2020-09-15', TUE, '2019-01-01'), src);
+  }
+});
+
+test('26: the weekday never overrides the course years or the course range', () => {
+  // The term reads as the course's, but other printed years say otherwise: no automatic year.
+  for (const src of [
+    `Term: Fall 2020.\nCourse: January 4, 2027 to May 1, 2027.\n${TUE}`,
+    `Term: Fall 2020.\nCourse year: 2026.\n${TUE}`, // courseYears 2025–2027
+  ]) {
+    assert.equal(check(src, '2020-09-15', TUE).ok, false, src);
+    assertHeldBack(pipeline(src, '2020-09-15', TUE, '2019-01-01'), src);
+  }
+});
+
+test('27: the course’s own term with the item’s weekday still settles the year', () => {
+  for (const [src, iso, evidence] of [
+    [`Term: Fall 2026.\n${TUE}`, '2026-09-15', TUE],
+    [`Fall 2026\n${TUE}`, '2026-09-15', TUE],
+    [`MATH 201.\nFall 2026 semester\n${TUE}`, '2026-09-15', TUE],
+    [
+      'Course Syllabus\n2026-2027 WINTER ABROAD AT YONSEI\nDay 4 (Mon, Dec 28): Quiz #1',
+      '2026-12-28',
+      'Day 4 (Mon, Dec 28): Quiz #1',
+    ],
+  ]) {
+    assert.ok(dateContext(src).termYears, src);
+    const r = pipeline(src, iso, evidence, '2019-01-01');
+    assert.equal(r.a.yearAssumed, undefined, src);
+    assert.deepEqual(r.item.anchor, { date: iso, source: 'syllabus' }, src);
+  }
+  // An explicit year with the item needs no term at all.
+  const r = pipeline(
+    `Previously offered Fall 2020.\nQuiz #1: Tuesday, September 15, 2026.`,
+    '2026-09-15',
+    'Quiz #1: Tuesday, September 15, 2026.',
+    '2019-01-01',
+  );
+  assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' });
 });
 
 // ---------------------------------------------------------------- confirming the year
