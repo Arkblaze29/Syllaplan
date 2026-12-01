@@ -278,3 +278,68 @@ test('R004 controls: a linked item under a yearless session still waits for the 
   assert.deepEqual(r.planned, []);
   assert.ok(r.needs);
 });
+
+// ---- R005: a row heading the model left out still ends the row before it ----
+
+const SRC3 =
+  'Day 1 (September 15, 2026): Vectors.\nDay 2 (September 16, 2026): Eigenvalues. Quiz #2.\nDay 3 (September 17, 2026): Matrices.';
+const DAY1 = { label: 'Day 1', date: '2026-09-15', evidence: 'Day 1 (September 15, 2026)' };
+const DAY2 = { label: 'Day 2', date: '2026-09-16', evidence: 'Day 2 (September 16, 2026)' };
+const TWO_ROWS =
+  'Day 1 (September 15, 2026): Vectors.\nDay 2 (September 16, 2026): Eigenvalues. Quiz #2.';
+const eigen = (session, evidence = TWO_ROWS) => topic({ title: 'Eigenvalues', session, evidence });
+const quiz2 = (session, evidence = TWO_ROWS) => quiz({ name: 'Quiz #2', session, evidence });
+
+test('R005: Day 1 cannot own Day 2’s items when the model left Day 2 out', () => {
+  for (const [addition, label] of [
+    [eigen('Day 1'), 'topic'],
+    [quiz2('Day 1'), 'assessment'],
+  ]) {
+    assertUnlinked(run(addition, SRC3, [DAY1]), `omitted Day 2: ${label}`);
+    // With Day 2 extracted too, the same wrong link is still rejected.
+    assertUnlinked(run(addition, SRC3, [DAY1, DAY2]), `complete list: ${label}`);
+  }
+});
+
+test('R005: an omitted row heading is a boundary for dateless sessions too', () => {
+  const src = 'Day 1: Limits.\nDay 2: Derivatives.\nDay 3: Integrals.';
+  const outline = verifyOutline(
+    {
+      ...base([{ label: 'Day 1', date: null, evidence: 'Day 1:' }]),
+      topics: [
+        {
+          title: 'Derivatives',
+          taughtOn: null,
+          session: 'Day 1',
+          evidence: 'Day 1: Limits.\nDay 2: Derivatives.',
+        },
+      ],
+    },
+    src,
+  );
+  assert.equal(outline.topics[0].session, null);
+  outline.sessions = calcSessionDates(outline.sessions, {
+    start: '2026-09-14',
+    classDays: [1, 2, 3, 4, 5],
+  });
+  // Day 1's calculated date doesn't leak to Day 2's topic.
+  assert.deepEqual(effectiveDates(outline).topics.get(outline.topics[0].id), {
+    date: null,
+    reason: 'no-date',
+  });
+});
+
+test('R005 controls: same-row items still link, with or without the other rows listed', () => {
+  assertLinked(
+    run(topic({ title: 'Vectors', session: 'Day 1', evidence: TWO_ROWS }), SRC3, [DAY1]),
+    'Day 1',
+    '2026-09-15',
+    'Vectors via Day 1, Day 2 omitted',
+  );
+  for (const [addition, label] of [
+    [eigen('Day 2'), 'topic'],
+    [quiz2('Day 2'), 'assessment'],
+  ]) {
+    assertLinked(run(addition, SRC3, [DAY1, DAY2]), 'Day 2', '2026-09-16', `Day 2 ${label}`);
+  }
+});

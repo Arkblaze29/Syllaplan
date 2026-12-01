@@ -281,10 +281,18 @@ export function matchSessionLabel(label, evidence, evidenceFound, sessionLabels,
   if (!labels.some((x) => x.label === session)) return null;
   const occurrences = findItem(q, identifiers);
   if (!occurrences.length) return null;
+  // Every row heading printed in the quote ("Day 2", "Week 3") ends the row before it, even
+  // one the model left out of its session list (R005): Day 1 must not own Day 2's items.
+  const known = (text) => sessionLabels.find((l) => normalize(l) === text) ?? null;
+  const rows = [...q.matchAll(new RegExp(ROW_LABEL.source, 'g'))].map((m) => ({
+    label: known(m[0]),
+    end: m.index + m[0].length,
+  }));
+  // The nearest heading before the item; on a tie the model's own label spelling wins.
   const owner = (occ) =>
-    labels
+    [...rows, ...labels]
       .filter((x) => x.end <= occ.start)
-      .sort((a, b) => a.end - b.end)
+      .sort((a, b) => a.end - b.end || (a.label ? 1 : -1))
       .at(-1)?.label;
   return occurrences.some((occ) => owner(occ) === session) ? session : null;
 }
