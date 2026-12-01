@@ -35,8 +35,10 @@ from, checked word for word.
    and it falls within the course's own fully printed dates (give or take a month). Anything else is removed and shown as
    an _"AI guessed X, but…"_ suggestion — the app never invents a date.
 4. **Audit** — a second Gemini call looks for places where the syllabus disagrees with itself
-   (e.g. one midterm in the requirements, two in the schedule). Each finding must cite two
-   different passages that both mention the item; the server drops any it cannot find verbatim.
+   (e.g. one midterm in the requirements, two in the schedule). A contradiction must cite two
+   different passages that both mention the item, and a caveat (a heads-up such as "quizzes may be
+   given without notice") must cite one; the server drops any finding whose quotes it cannot find
+   verbatim.
    The quotes are checked, the AI's reading of them is not, so the UI labels these as _possible_
    inconsistencies.
 5. **Review** — you edit the outline before anything is planned: dates, topics, subtopics,
@@ -45,7 +47,10 @@ from, checked word for word.
    and each topic/assessment is linked to the session row ("Day 4") it is listed under.
 6. **Plan** — a fixed set of rules in the browser (no AI, so it re-plans instantly as you edit)
    turns the outline into a day-by-day plan that follows the class:
-   - study each topic on the day it is taught (at most 2 a day, or 1), from today or a chosen date;
+   - study each topic on the first chosen study day on or after the day it is taught (at most 2
+     new topics a day, or 1), from today or a chosen date; with all days chosen and the default of
+     2, that is the taught day itself. A topic that can't fit before its exam goes to _Needs your
+     input_ rather than being squeezed in;
    - review 1 day before each quiz and 2 days before each midterm/final (finals are cumulative);
    - preview the first topics in the week before class 1;
    - anything without a usable date goes to a _Needs your input_ list instead of being guessed.
@@ -99,7 +104,8 @@ npm run dev               # API on :3001, web app on http://localhost:5173
    the key is only used server-side and is never sent to the browser.
 
 The free tier allows only a small number of requests per day per model. Each upload normally uses
-two; each quiz uses one (a retry or a fallback model can add one more).
+two (extraction and the audit); each quiz normally uses one. Retries and the fallback model can add
+more: each model gets up to two attempts, within the request's time limit.
 If the default model is overloaded or out of quota, the server falls back to
 `GEMINI_FALLBACK_MODEL` (default `gemini-3.1-flash-lite`); you can also set `GEMINI_MODEL`.
 
@@ -130,8 +136,10 @@ and the API (a Node web service that holds the Gemini key). Both deploy from thi
 2. If your API's address isn't `https://syllaplan-api.onrender.com`, set `VITE_API_URL` on
    `syllaplan-web` to it and redeploy the web page (the address is built into the page).
 3. Set `ALLOWED_ORIGIN` on `syllaplan-api` to the web page's address (no trailing slash), e.g.
-   `https://syllaplan-web.onrender.com`. Only that site may call the API. To allow more than one
-   (say, while moving hosts), separate them with commas.
+   `https://syllaplan-web.onrender.com`. The API then refuses requests from web pages on any other
+   site (any request whose `Origin` header isn't listed). This is not authentication: requests
+   that send no `Origin`, such as `curl`, are still accepted, and the per-visitor limits below apply
+   to them too. To allow more than one site (say, while moving hosts), separate them with commas.
 
 The web page can instead be built on **Netlify** (`netlify.toml`, with `VITE_API_URL` set in its
 dashboard); add its address to `ALLOWED_ORIGIN`.
