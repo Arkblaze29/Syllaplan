@@ -139,11 +139,18 @@ export function findDateMentions(norm, order = numericOrder(norm)) {
 
 /** What may sit between the two ends of a printed date range. */
 const RANGE_GAP = /^\s*(?:[-–—~]|to|through|thru|until|till)\s*$/;
+/**
+ * A range is the course's schedule only when a schedule label sits right before it:
+ * "Course: …", "Course dates: …", "Classes run from …", "Semester: …", "Lectures (…)",
+ * "Week 3 …". A range under any other heading (a dataset, a reading, a survey) is not.
+ */
+const SCHEDULE_LABEL =
+  /(?<!\p{L})(?:course|class(?:es)?|semester|term|quarter|trimester|lectures?|teaching|instruction|(?:week|session|module|unit|lecture|day)\s+\d+)(?:\s+(?:dates?|period|schedule|runs?|meets?|held))?\s*(?:[:(,–—-]\s*)?(?:from\s+)?$/u;
 
 /**
  * What the syllabus itself says about dates, computed once per document:
- * - span: earliest/latest end of a fully dated range ("Sep 1, 2026 – Dec 20, 2026"); lone full
- *   dates don't count,
+ * - span: earliest/latest end of a fully dated range under a schedule label ("Course: Sep 1,
+ *   2026 – Dec 20, 2026", "Week 3 …"); lone full dates and other ranges don't count,
  * - courseYears: [y-1, y+1] around the latest plausible year printed anywhere ("Fall 2026"
  *   → its January finals; "Spring 2027" → a December start). It only rules years out: a date
  *   accepted through it still carries yearAssumed,
@@ -152,9 +159,10 @@ const RANGE_GAP = /^\s*(?:[-–—~]|to|through|thru|until|till)\s*$/;
 export function dateContext(sourceText) {
   const norm = normalize(sourceText);
   const order = numericOrder(norm);
-  // Only full dates printed as a range ("September 1, 2026 to December 20, 2026",
-  // "December 22, 2026 ~ December 24, 2026") are the course's own dates. A lone full date
-  // (a textbook's publication, a "last updated") says nothing about when the course runs.
+  // Only full dates printed as a range under a schedule label ("Course: September 1, 2026 to
+  // December 20, 2026", "Week 1 December 22, 2026 ~ December 24, 2026") are the course's own
+  // dates. A lone full date (a textbook's publication, a "last updated") or a range under
+  // another heading (a dataset's collection period) says nothing about when the course runs.
   const mentions = findDateMentions(norm, order);
   const full = [];
   for (let i = 0; i + 1 < mentions.length; i++) {
@@ -162,7 +170,13 @@ export function dateContext(sourceText) {
     if (!a.year || !b.year || a.ambiguous || b.ambiguous) continue;
     const from = Date.UTC(a.year, a.month, a.day);
     const to = Date.UTC(b.year, b.month, b.day);
-    if (to >= from && RANGE_GAP.test(norm.slice(a.end, b.index))) full.push(from, to);
+    if (
+      to >= from &&
+      RANGE_GAP.test(norm.slice(a.end, b.index)) &&
+      SCHEDULE_LABEL.test(norm.slice(Math.max(0, a.index - 40), a.index))
+    ) {
+      full.push(from, to);
+    }
   }
   const span = full.length
     ? { min: new Date(Math.min(...full)), max: new Date(Math.max(...full)) }

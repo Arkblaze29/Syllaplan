@@ -115,6 +115,87 @@ test('a course range covering two Septembers leaves the year to the student', ()
   }
 });
 
+// ---------------------------------------------------------------- unrelated date ranges
+
+/** The student confirms the held-back year: then it is planned as their date. */
+function assertConfirmable(r, iso) {
+  const outline = {
+    ...r.outline,
+    assessments: [{ ...r.a, date: iso, yearAssumed: false, yearConfirmed: true }],
+  };
+  assert.deepEqual(effectiveDates(outline).assessments.get(r.a.id), {
+    date: iso,
+    source: 'user',
+    via: 'own',
+  });
+  const after = planned(outline, r.a.id);
+  assert.equal(after.item.date, iso);
+  assert.deepEqual(after.item.anchor, { date: iso, source: 'user' });
+  assert.equal(after.needs, null);
+}
+
+const reading = (y) =>
+  `Fall 2026. Reading exercise: historical data collected September 1, ${y} to December 20, ${y}. Quiz #1: September 15.`;
+
+test('1: an unrelated range outside the term year does not settle the year', () => {
+  const src = reading(2024);
+  assert.equal(dateContext(src).span, null);
+  const v = check(src, '2024-09-15');
+  assert.ok(!v.ok || v.yearAssumed, JSON.stringify(v));
+  assertHeldBack(pipeline(src, '2024-09-15'), 'reading 2024');
+});
+
+test('2: an unrelated range inside the term year does not settle it either', () => {
+  // Not tied to one wording: any range without a course-schedule label.
+  for (const src of [
+    reading(2026),
+    'Fall 2026. Project: survey responses gathered from September 1, 2026 to December 20, 2026. Quiz #1: September 15.',
+    'Fall 2026. Dataset: September 1, 2026 – December 20, 2026. Quiz #1: September 15.',
+  ]) {
+    assert.equal(dateContext(src).span, null, src);
+    assert.equal(check(src, '2026-09-15').yearAssumed, true, src);
+    const r = pipeline(src, '2026-09-15');
+    assert.equal(r.a.yearAssumed, true, src);
+    assert.equal(r.needs.reason, 'year-unconfirmed', src);
+    assertHeldBack(r, src);
+    assertConfirmable(r, '2026-09-15');
+  }
+});
+
+test('3: an unrelated range beside a course range neither widens nor replaces it', () => {
+  for (const y of [2024, 2027]) {
+    const src = `Course: September 1, 2026 to December 20, 2026. Reading exercise: data collected September 1, ${y} to December 20, ${y}. Quiz #1: September 15.`;
+    const { span } = dateContext(src);
+    assert.deepEqual(
+      [span.min, span.max].map((d) => d.toISOString().slice(0, 10)),
+      ['2026-09-01', '2026-12-20'],
+      String(y),
+    );
+    assert.equal(check(src, `${y}-09-15`).ok, false, String(y));
+    assertHeldBack(pipeline(src, `${y}-09-15`), `unrelated ${y}`);
+    const r = pipeline(src, '2026-09-15');
+    assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' });
+    assert.equal(r.needs, null);
+  }
+});
+
+test('4: course, class, term and week ranges still count as the schedule', () => {
+  for (const range of [
+    'Course: September 1, 2026 to December 20, 2026.',
+    'Course dates: September 1, 2026 – December 20, 2026.',
+    'Classes run from September 1, 2026 to December 20, 2026.',
+    'Semester: September 1, 2026 through December 20, 2026.',
+    'Lectures (September 1, 2026 – December 20, 2026).',
+    'Week 3 September 14, 2026 ~ September 18, 2026 Day 9 (Tue, Sep 15)',
+  ]) {
+    const src = `${range} Quiz #1: September 15.`;
+    assert.ok(dateContext(src).span, range);
+    assert.deepEqual(check(src, '2026-09-15'), { ok: true }, range);
+    const r = pipeline(src, '2026-09-15');
+    assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' }, range);
+  }
+});
+
 // ---------------------------------------------------------------- confirming the year
 
 test('confirming the year makes it the student’s date, and then it is planned', () => {
