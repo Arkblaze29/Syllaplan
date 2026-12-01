@@ -267,7 +267,8 @@ const labelRe = (label) =>
  * its own verified evidence quote shows that label ("Day 1" never matches "Day 10") AND
  * that label is the row the item sits in: the nearest session label before the item's
  * name in the quote. ("Day 1: Vectors. Day 2: Final exam." — the final is Day 2's.)
- * If the quote doesn't name the item, the label must be the only session label in it.
+ * A quote that doesn't name the item (by `identifiers`: its title or name, or a topic's
+ * section reference) vouches for nothing: "Day 1: Vectors. Quiz #1." is not Quiz #2's.
  */
 export function matchSessionLabel(label, evidence, evidenceFound, sessionLabels, identifiers = []) {
   if (!label || !evidence || !evidenceFound) return null;
@@ -279,7 +280,7 @@ export function matchSessionLabel(label, evidence, evidenceFound, sessionLabels,
   );
   if (!labels.some((x) => x.label === session)) return null;
   const occurrences = findItem(q, identifiers);
-  if (!occurrences.length) return new Set(labels.map((x) => x.label)).size === 1 ? session : null;
+  if (!occurrences.length) return null;
   const owner = (occ) =>
     labels
       .filter((x) => x.end <= occ.start)
@@ -296,11 +297,13 @@ const ROW_SCOPE = 250;
 /**
  * The session row an item's quote sits in, found from positions in the PDF text: the
  * nearest session heading before the quote, at most ROW_SCOPE characters before it, with
- * no other row label in between. For quotes that leave out their day label.
+ * no other row label in between. For quotes that leave out their day label — and only when
+ * the quote names the item (`identifiers`), so a real quote can't place another topic.
  */
-function sessionByPosition(evidence, sessions, normSource) {
+function sessionByPosition(evidence, sessions, normSource, identifiers) {
   // A quote with its own row label is matched by that label, never by position.
   if (ROW_LABEL.test(normalize(evidence))) return null;
+  if (!findItem(normalize(evidence ?? ''), identifiers).length) return null;
   const at = quoteSpans(evidence ?? '', normSource)[0]?.start;
   if (at == null) return null;
   // Every heading occurrence that is a whole label ("Session 1" is not in "Session 10").
@@ -342,14 +345,9 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
   const sessionLabels = sessions.map((s) => s.label).filter(Boolean);
 
   const topics = (raw.topics ?? []).map((t) => {
-    const chk = checkDated(
-      {
-        evidence: t.evidence,
-        date: t.taughtOn,
-        identifiers: [t.title, refIdentifier(t.reference, clean(t.track))],
-      },
-      ctx,
-    );
+    // What names this topic in a quote: its title, or its section reference (track-qualified).
+    const identifiers = [t.title, refIdentifier(t.reference, clean(t.track))];
+    const chk = checkDated({ evidence: t.evidence, date: t.taughtOn, identifiers }, ctx);
     return {
       id: randomUUID(),
       title: clean(t.title) ?? 'Untitled topic',
@@ -367,10 +365,16 @@ export function verifyOutline(raw, sourceText, { truncated = false } = {}) {
       session:
         chk.dateCheck === 'unverified'
           ? null
-          : (matchSessionLabel(clean(t.session), t.evidence, chk.evidenceFound, sessionLabels, [
-              t.title,
-            ]) ??
-            (chk.evidenceFound ? sessionByPosition(t.evidence, sessions, ctx.normSource) : null)),
+          : (matchSessionLabel(
+              clean(t.session),
+              t.evidence,
+              chk.evidenceFound,
+              sessionLabels,
+              identifiers,
+            ) ??
+            (chk.evidenceFound
+              ? sessionByPosition(t.evidence, sessions, ctx.normSource, identifiers)
+              : null)),
       evidence: clean(t.evidence),
       evidenceFound: chk.evidenceFound,
     };

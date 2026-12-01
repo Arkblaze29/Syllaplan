@@ -485,10 +485,14 @@ test('session dates are verified from their heading quote', () => {
 test('session labels are kept only when the evidence shows them', () => {
   const labels = ['Day 1', 'Day 4', 'Day 10'];
   const ev = 'Day 4 (Mon, Dec 28): Quiz #1.';
-  assert.equal(matchSessionLabel('Day 4', ev, true, labels), 'Day 4');
-  assert.equal(matchSessionLabel('day 4', ev, true, labels), 'Day 4'); // session's spelling
-  assert.equal(matchSessionLabel('Day 5', ev, true, labels), null); // not in quote
-  assert.equal(matchSessionLabel('Day 4', ev, false, labels), null); // quote not in PDF
+  const q1 = ['Quiz #1'];
+  assert.equal(matchSessionLabel('Day 4', ev, true, labels, q1), 'Day 4');
+  assert.equal(matchSessionLabel('day 4', ev, true, labels, q1), 'Day 4'); // session's spelling
+  assert.equal(matchSessionLabel('Day 5', ev, true, labels, q1), null); // not in quote
+  assert.equal(matchSessionLabel('Day 4', ev, false, labels, q1), null); // quote not in PDF
+  // R004: a quote that doesn't name the item vouches for nothing, even with one label.
+  assert.equal(matchSessionLabel('Day 4', ev, true, labels, ['Quiz #2']), null);
+  assert.equal(matchSessionLabel('Day 4', ev, true, labels), null);
   assert.equal(matchSessionLabel('Day 1', 'Day 10 Final Q&A; Final exam', true, labels), null);
   assert.equal(matchSessionLabel('Day 7', 'Day 7 Applications', true, labels), null); // no session
 });
@@ -555,9 +559,11 @@ test('a topic quote without its day label gets the session row it sits in', () =
 
 // ---- Final review fixes ----
 
-const positional = (src, sessions, evidence) =>
-  verifyOutline({ ...fakeModelOutput([]), sessions, topics: [{ title: 'X', evidence }] }, src)
-    .topics[0].session;
+// Realistic titles (each named in its quote), so a null comes from the row rules, not from
+// the quote failing to name the topic (R004).
+const positional = (src, sessions, evidence, title) =>
+  verifyOutline({ ...fakeModelOutput([]), sessions, topics: [{ title, evidence }] }, src).topics[0]
+    .session;
 
 test('review fix 1: position fallback never borrows a neighbouring row', () => {
   const sessions = [
@@ -566,7 +572,12 @@ test('review fix 1: position fallback never borrows a neighbouring row', () => {
   ];
   // A quote that starts with its own row label (session left null) must not fall to Day 1.
   assert.equal(
-    positional(text, sessions, 'Day 2 (Wed, Dec 23): Chapter 2. Systems of Linear Equations'),
+    positional(
+      text,
+      sessions,
+      'Day 2 (Wed, Dec 23): Chapter 2. Systems of Linear Equations',
+      'Systems of Linear Equations',
+    ),
     null,
   );
   // Column-major flattening: headings back to back, content after — ambiguous.
@@ -576,7 +587,7 @@ test('review fix 1: position fallback never borrows a neighbouring row', () => {
     ...sessions,
     { label: 'Day 3', date: '2026-12-24', evidence: 'Day 3 (Thu, Dec 24)' },
   ];
-  assert.equal(positional(cm, cmSessions, 'Chapter 1. Vectors'), null);
+  assert.equal(positional(cm, cmSessions, 'Chapter 1. Vectors', 'Vectors'), null);
   // "Session 1" must not be found inside "Session 10".
   const ten = 'Session 1 Intro text here. Session 10 Chapter 9. Numerical methods';
   assert.equal(
@@ -584,6 +595,7 @@ test('review fix 1: position fallback never borrows a neighbouring row', () => {
       ten,
       [{ label: 'Session 1', evidence: 'Session 1' }],
       'Chapter 9. Numerical methods',
+      'Numerical methods',
     ),
     null,
   );
