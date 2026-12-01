@@ -78,10 +78,14 @@ test('study: ≤ 2 topics a day, never before taught, nothing before "from"', ()
 
 test('max 1 topic a day spreads study further', () => {
   const two = ofKind(buildPlan({ outline: demo, from: '2026-12-15' }), 'study');
-  const one = ofKind(buildPlan({ outline: demo, from: '2026-12-15', maxPerDay: 1 }), 'study');
+  const p1 = buildPlan({ outline: demo, from: '2026-12-15', maxPerDay: 1 });
+  const one = ofKind(p1, 'study');
   const perDay = Object.values(Object.groupBy(one, (i) => i.date)).map((x) => x.length);
   assert.ok(perDay.every((n) => n === 1));
-  assert.ok(one.at(-1).date > two.at(-1).date);
+  assert.ok(one.at(-1).date >= two.at(-1).date);
+  // What no longer fits before the final is listed, not dropped.
+  const held = p1.needsInput.filter((n) => n.reason === 'after-last-exam').length;
+  assert.equal(one.length + held, two.length);
 });
 
 test('undated midterms go to "needs your input" with what the syllabus says', () => {
@@ -231,6 +235,7 @@ test('codex3 F6: a session calendar out of order goes to needs-input', () => {
 
 test('codex3 deferred: a topic that finds no free day is listed, not dropped', () => {
   const o = structuredClone(demo);
+  o.assessments = []; // no final to stop at, so the one-year horizon is what runs out
   for (let i = 0; i < 60; i++) {
     o.topics.push({
       id: `x${i}`,
@@ -244,6 +249,30 @@ test('codex3 deferred: a topic that finds no free day is listed, not dropped', (
   const unplaced = p.needsInput.filter((n) => n.reason === 'no-slot').length;
   assert.equal(placed + unplaced, o.topics.length);
   assert.ok(unplaced > 0);
+});
+
+test('a topic that only fits on or after the final is listed for input, not scheduled', () => {
+  // Weekdays only, 1 new topic a day: the later topics run out of days before the final.
+  const p = buildPlan({
+    outline: demo,
+    from: '2026-12-15',
+    studyDays: [1, 2, 3, 4, 5],
+    maxPerDay: 1,
+  });
+  const finalDate = effectiveDates(demo).assessments.get(final.id).date;
+  const late = ofKind(p, 'study').filter(
+    (i) => i.date >= finalDate && topicDate(i.topicId) < finalDate,
+  );
+  assert.deepEqual(late, []);
+  const squeezed = p.needsInput.filter((n) => n.reason === 'after-last-exam');
+  assert.ok(squeezed.length > 0);
+  assert.ok(squeezed.every((n) => n.kind === 'topic' && n.exam === final.id));
+  // Two parts sharing a title are told apart by their reference.
+  assert.equal(new Set(squeezed.map((n) => n.name)).size, squeezed.length);
+  // Nothing is lost: every dated topic is either studied or listed.
+  const studied = ofKind(p, 'study').length;
+  const taught = demo.topics.filter((t) => topicDate(t.id) && topicDate(t.id) >= '2026-12-15');
+  assert.equal(studied + squeezed.length, taught.length);
 });
 
 // ---- Deferred minors ----

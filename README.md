@@ -32,7 +32,7 @@ from, checked word for word.
    its quote is one contiguous passage of the PDF text, the quote names that item (including its
    number: `Quiz #2` ≠ `Quiz #1`), the date belongs to that item (the date right after it in the
    same sentence, or the day heading it is listed under), any weekday or year next to it matches,
-   and it falls within the course's own printed date range. Anything else is removed and shown as
+   and it falls within the course's own fully printed dates (give or take a month). Anything else is removed and shown as
    an _"AI guessed X, but…"_ suggestion — the app never invents a date.
 4. **Audit** — a second Gemini call looks for places where the syllabus disagrees with itself
    (e.g. one midterm in the requirements, two in the schedule). Each finding must cite two
@@ -53,8 +53,9 @@ from, checked word for word.
    Every date in the plan says where it came from: **found in syllabus**, **set by you**, or
    **calculated from your start date** — for syllabi that number their sessions ("Day 1 … Day 10")
    without calendar dates, you enter the first class date and the class days (read from the
-   class time, e.g. "Mon-Fri"), and can move any session for a holiday. A date whose year the
-   syllabus never states is held back until you confirm it.
+   class time, e.g. "Mon-Fri"), and can move any session for a holiday. A date whose year isn't
+   pinned down — not printed next to it, and not fixed by the syllabus's own full dates — is held
+   back until you confirm it, even if a term like "Fall 2026" appears elsewhere.
 
 7. **Quiz** — add your course notes once (PDFs, for the whole course). On any topic, _Quiz me_
    makes a 3–5 question practice quiz (multiple choice and short answer, answers hidden until
@@ -97,8 +98,8 @@ npm run dev               # API on :3001, web app on http://localhost:5173
 2. Put it in `.env` as `GEMINI_API_KEY=...`. The `.env` file is git-ignored and never committed;
    the key is only used server-side and is never sent to the browser.
 
-The free tier allows only a small number of requests per day per model. Each upload uses two;
-each quiz uses one.
+The free tier allows only a small number of requests per day per model. Each upload normally uses
+two; each quiz uses one (a retry or a fallback model can add one more).
 If the default model is overloaded or out of quota, the server falls back to
 `GEMINI_FALLBACK_MODEL` (default `gemini-3.1-flash-lite`); you can also set `GEMINI_MODEL`.
 
@@ -140,12 +141,23 @@ wrongly against the limits. If it differs, set `TRUST_PROXY` in Render to the nu
 
 **Demo-site limits.** With `ALLOWED_ORIGIN` set, the API allows each visitor (by IP address)
 **3 syllabus uploads and 10 quizzes a day**, so one visitor can't use up the shared free quota.
+The counts are kept in memory, so they also reset whenever the free server restarts.
 When Gemini's daily quota runs out, the site says so and when it resets (midnight US Pacific); the
 built-in demo keeps working because it uses no AI. Running locally, there are no limits.
 
 **Free hosting sleeps.** Render's free service sleeps after about 15 minutes idle and takes up to a
 minute to wake. The page shows a "Waking up the server" notice meanwhile; the demo works
 straight away.
+
+## How this was built
+
+A solo project, built with AI coding assistants: **Claude Code** helped plan and write the code,
+and **OpenAI Codex** reviewed it after each milestone. I decided what to build, reviewed each
+change, and tested the app myself, including on the live site. The written specs and plans from
+that process are in [`docs/superpowers/`](docs/superpowers/), and some test names refer to the
+review rounds that prompted them.
+
+The app itself uses Google Gemini at run time, as described in [How it works](#how-it-works).
 
 ## Privacy
 

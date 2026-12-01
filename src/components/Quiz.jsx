@@ -109,8 +109,13 @@ function Quiz({ topic, onClose }) {
         <strong>Quiz · {title}</strong>
         <span className="quiz-actions">
           {has && !busy && (
-            <button className="btn small" onClick={make} disabled={Boolean(aiMessage)}>
-              Regenerate
+            <button
+              className="btn small"
+              onClick={make}
+              disabled={Boolean(aiMessage)}
+              title="Writes a new quiz with the AI"
+            >
+              Regenerate (1 AI request)
             </button>
           )}
           <button className="icon" aria-label="Close quiz" onClick={onClose}>

@@ -402,7 +402,9 @@ test('review 2 finding 3: printed course year limits years; none → assumed', (
   assert.equal(v('2026-09-15').ok, true);
   assert.equal(v('2036-09-15').ok, false);
   assert.equal(v('2027-01-12', 'Final Exam on Jan 12', 'Final Exam').ok, true); // January finals
-  assert.equal(v('2026-09-15').yearAssumed, undefined);
+  // A year printed elsewhere ("Fall 2026") only narrows the range; the date's own year is
+  // still unconfirmed, so the student is asked.
+  assert.equal(v('2026-09-15').yearAssumed, true);
   // No year anywhere: kept, and the topic carries the flag too.
   const topic = verifyOutline(
     {
@@ -413,6 +415,28 @@ test('review 2 finding 3: printed course year limits years; none → assumed', (
   ).topics[0];
   assert.equal(topic.taughtOnCheck, 'verified');
   assert.equal(topic.yearAssumed, true);
+});
+
+test('a year printed elsewhere never makes a yearless date "found in syllabus"', () => {
+  // Only a textbook edition year: 2024 for "September 15" must not pass as verified.
+  const book = dateContext('Textbook: Linear Algebra, 2023 edition. Quiz #1: September 15.');
+  const chk = (ctx, iso) =>
+    verifyDate({ quote: 'Quiz #1: September 15', iso, identifiers: ['Quiz #1'], ctx });
+  assert.equal(chk(book, '2024-09-15').yearAssumed, true);
+  // "Fall 2026" plus a yearless date: neighbouring years are not silently accepted.
+  const fall = dateContext('MATH 101 Fall 2026. Quiz #1: September 15.');
+  assert.equal(chk(fall, '2025-09-15').yearAssumed, true);
+  assert.equal(chk(fall, '2026-09-15').yearAssumed, true);
+  assert.equal(chk(fall, '2029-09-15').ok, false);
+  // A year printed with the date itself is still verified outright.
+  const dated = verifyDate({
+    quote: 'Quiz #1: September 15, 2026',
+    iso: '2026-09-15',
+    identifiers: ['Quiz #1'],
+    ctx: fall,
+  });
+  assert.equal(dated.ok, true);
+  assert.equal(dated.yearAssumed, undefined);
 });
 
 test('review 2 finding 4: numeric dates (SG/KR/US) and weekdays', () => {

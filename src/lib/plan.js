@@ -17,6 +17,8 @@ const TRUSTED = new Set(['syllabus', 'user', 'calculated']);
 const KIND_ORDER = ['assessment', 'review', 'study', 'preview'];
 
 const byDate = (a, b) => compareIso(a.date, b.date);
+/** A topic's name with its reference, so two parts with one title can be told apart. */
+const topicName = (t) => [t.title, t.reference].filter(Boolean).join(' · ');
 
 export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }) {
   const eff = effectiveDates(outline);
@@ -54,7 +56,7 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
   const waitsForStart = (x) => dateless && x.reason === 'no-date' && x.session;
   for (const x of topics) {
     if (!x.date && !waitsForStart({ ...x, session: x.t.session })) {
-      needsInput.push({ kind: 'topic', id: x.t.id, name: x.t.title, reason: x.reason });
+      needsInput.push({ kind: 'topic', id: x.t.id, name: topicName(x.t), reason: x.reason });
     }
   }
   for (const x of assessments) {
@@ -132,13 +134,25 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
   // 3. Study each topic on the first free allowed day on/after it is taught.
   if (canStudy) {
     const load = new Map();
+    const lastExam = exams.at(-1);
     for (const x of datedTopics) {
       if (compareIso(x.date, from) < 0) continue; // already taught before the plan starts
       let d = x.date;
       for (let n = 0; n < HORIZON && !(allowed(d) && (load.get(d) ?? 0) < maxPerDay); n++)
         d = addDays(d, 1);
       if (!(allowed(d) && (load.get(d) ?? 0) < maxPerDay)) {
-        needsInput.push({ kind: 'topic', id: x.t.id, name: x.t.title, reason: 'no-slot' });
+        needsInput.push({ kind: 'topic', id: x.t.id, name: topicName(x.t), reason: 'no-slot' });
+        continue;
+      }
+      // Studying after the last exam that covers it is no use: ask for more days instead.
+      if (lastExam && compareIso(x.date, lastExam.date) < 0 && compareIso(d, lastExam.date) >= 0) {
+        needsInput.push({
+          kind: 'topic',
+          id: x.t.id,
+          name: topicName(x.t),
+          reason: 'after-last-exam',
+          exam: lastExam.a.id,
+        });
         continue;
       }
       load.set(d, (load.get(d) ?? 0) + 1);

@@ -60,8 +60,21 @@ const NEED_TEXT = {
   'year-unconfirmed': 'The syllabus doesn’t state the year — confirm the date above.',
   'session-order':
     'These class sessions are on or before an earlier session’s date — fix them under “class sessions” above.',
-  'no-slot': 'No free study day within a year — add study days or raise topics per day.',
+  'no-slot': 'No free study day within a year — add study days or raise new topics a day.',
 };
+
+/** Why an item needs input, in words (some reasons name what the syllabus says). */
+function needText(n, outline) {
+  if (n.reason === 'no-date' && n.dateText)
+    return (
+      <>The syllabus only says “{n.dateText}” — add the exact date above to plan reviews for it.</>
+    );
+  if (n.reason === 'after-last-exam') {
+    const exam = outline.assessments?.find((a) => a.id === n.exam)?.name ?? 'the last exam';
+    return `Not enough study days before ${exam} — add study days or raise new topics a day.`;
+  }
+  return NEED_TEXT[n.reason];
+}
 
 /** Monday of the ISO date's week, for grouping. */
 const weekOf = (iso) => addDays(iso, -((weekday(iso) + 6) % 7));
@@ -140,9 +153,9 @@ export default function StudyPlan({ outline, settings, onSettings, done, onToggl
             ))}
           </span>
           <label className="inline">
-            Topics a day
+            New topics a day
             <select
-              aria-label="Topics a day"
+              aria-label="New topics a day"
               value={settings.maxPerDay}
               onChange={(e) => onSettings({ maxPerDay: Number(e.target.value) })}
             >
@@ -152,8 +165,8 @@ export default function StudyPlan({ outline, settings, onSettings, done, onToggl
           </label>
         </div>
         <p className="hint">
-          Every date below comes from your syllabus, from you, or from your start date — none are
-          guessed.
+          New topics a day doesn’t count reviews, which are added before each quiz and exam. Every
+          date below comes from your syllabus, from you, or from your start date — none are guessed.
         </p>
       </div>
 
@@ -163,8 +176,7 @@ export default function StudyPlan({ outline, settings, onSettings, done, onToggl
           <ul>
             {plan.needsInput.map((n) => (
               <li key={`${n.kind}:${n.id ?? n.reason}`}>
-                <strong>{n.name}</strong>
-                {n.dateText && <> (syllabus says “{n.dateText}”)</>} — {NEED_TEXT[n.reason]}
+                <strong>{n.name}</strong> — {needText(n, outline)}
               </li>
             ))}
           </ul>

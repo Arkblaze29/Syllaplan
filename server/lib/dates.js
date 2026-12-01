@@ -141,8 +141,8 @@ export function findDateMentions(norm, order = numericOrder(norm)) {
  * What the syllabus itself says about dates, computed once per document:
  * - span: earliest/latest fully dated (day, month, year) mention,
  * - courseYears: [y-1, y+1] around the latest plausible year printed anywhere ("Fall 2026"
- *   → its January finals; "Spring 2027" → a December start); older years (textbook
- *   editions) don't widen it,
+ *   → its January finals; "Spring 2027" → a December start). It only rules years out: a date
+ *   accepted through it still carries yearAssumed,
  * - order: numeric date order ('dmy' | 'mdy' | null).
  */
 export function dateContext(sourceText) {
@@ -260,8 +260,8 @@ const sameDay = (m, d) => m.month === d.getUTCMonth() && m.day === d.getUTCDate(
  * - a weekday next to it must match; a numeric date whose order the syllabus doesn't
  *   settle ("1/4") is not accepted,
  * - the year: one written next to it must match; else the date must lie within the
- *   syllabus's fully dated span (± MARGIN_DAYS); else within its printed course year;
- *   with no year anywhere, it is accepted with yearAssumed so the student confirms it.
+ *   syllabus's fully dated span (± MARGIN_DAYS); else it is accepted with yearAssumed so the
+ *   student confirms it (a year printed elsewhere, like "Fall 2026", only rules years out).
  */
 export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
   const d = parseIso(iso);
@@ -316,7 +316,9 @@ export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
     if (y < lo || y > hi) {
       return { ok: false, reason: `the syllabus is for ${lo + 1}, not ${y}` };
     }
-    return { ok: true };
+    // A year printed elsewhere (a term, a textbook edition) only narrows the range: the date's
+    // own year is still a guess, so the student confirms it.
+    return { ok: true, yearAssumed: true };
   }
   return { ok: true, yearAssumed: true };
 }

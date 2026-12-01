@@ -288,7 +288,7 @@
  "c1802c12-edb5-4d24-b08f-a1c476f65d77": {
   "grounded": false,
   "pages": [],
-  "task": "Practice defining row and column vectors in MATLAB and compute their inner product.",
+  "task": "Practice matrix operations in MATLAB: multiply two matrices, transpose them, and check that (AB)ᵀ = BᵀAᵀ.",
   "questions": [
    {
     "type": "mcq",
@@ -731,7 +731,7 @@
   "questions": [
    {
     "type": "mcq",
-    "question": "In a linear economic model described by the difference equation x_{k+1} = Ax_k, what does the matrix A typically represent?",
+    "question": "In a linear model described by xₖ₊₁ = Axₖ (for example, people moving between regions), what does the matrix A typically represent?",
     "choices": [
      "The consumption matrix",
      "The migration or transition matrix",
@@ -740,13 +740,13 @@
     ],
     "answerIndex": 1,
     "answer": "The migration or transition matrix",
-    "explanation": "In matrix models of population or market movement, the vector x_k represents the state at step k, and the matrix A describes the transition probabilities or proportions moving between states.",
+    "explanation": "In matrix models of population or market movement, the vector xₖ represents the state at step k, and the matrix A describes the transition probabilities or proportions moving between states.",
     "quote": null,
     "source": null
    },
    {
     "type": "mcq",
-    "question": "What is the primary purpose of the Leontief input-output closed model in economics?",
+    "question": "What is the primary purpose of the Leontief open input-output model in economics?",
     "choices": [
      "To maximize profits for a single monopolistic firm",
      "To determine how different sectors of an economy interact to satisfy consumer demand",
@@ -755,7 +755,7 @@
     ],
     "answerIndex": 1,
     "answer": "To determine how different sectors of an economy interact to satisfy consumer demand",
-    "explanation": "The Leontief input-output model analyzes the interdependence among various industrial sectors to meet total demand using the equation x = Cx + d.",
+    "explanation": "The open model analyzes how industrial sectors depend on each other so that production also meets outside (consumer) demand d, using x = Cx + d. The closed model has no outside demand.",
     "quote": null,
     "source": null
    },
@@ -779,14 +779,14 @@
     "type": "mcq",
     "question": "Given the Leontief equation x = Cx + d, how is the production vector x explicitly solved in terms of C and d?",
     "choices": [
-     "x = C^{-1}d",
-     "x = (I - C)d",
-     "x = (I - C)^{-1}d",
-     "x = d(I - C)^{-1}"
+     "x = C⁻¹d",
+     "x = (I − C)d",
+     "x = (I − C)⁻¹d",
+     "x = d(I − C)⁻¹"
     ],
     "answerIndex": 2,
-    "answer": "x = (I - C)^{-1}d",
-    "explanation": "Rearranging x - Cx = d gives (I - C)x = d, so multiplying by the inverse yields x = (I - C)^{-1}d.",
+    "answer": "x = (I − C)⁻¹d",
+    "explanation": "Rearranging x - Cx = d gives (I − C)x = d, so multiplying by the inverse yields x = (I − C)⁻¹d.",
     "quote": null,
     "source": null
    }
@@ -872,7 +872,7 @@
      "det(A) = 1",
      "det(A) = 0",
      "det(A) != 0",
-     "det(A) = det(AT)"
+     "det(A) = det(Aᵀ)"
     ],
     "answerIndex": 2,
     "answer": "det(A) != 0",
@@ -1404,7 +1404,7 @@
    {
     "type": "short",
     "question": "When a matrix A is symmetric, what is its transpose equal to?",
-    "answer": "AT = A",
+    "answer": "Aᵀ = A",
     "explanation": "A real square matrix is defined as symmetric if its transpose is equal to itself.",
     "quote": "A real n × n matrix A, is symmetric if AT = A.",
     "source": {
@@ -1454,7 +1454,7 @@
    },
    {
     "type": "short",
-    "question": "If a Markov chain has a regular transition matrix P, what happens to the state vectors x_k = P^k x_0 as k approaches infinity?",
+    "question": "If a Markov chain has a regular transition matrix P, what happens to the state vectors xₖ = P^k x_0 as k approaches infinity?",
     "answer": "They approach a unique steady-state vector.",
     "explanation": "By the Perron-Frobenius theorem for regular Markov chains, repeated multiplication by a regular transition matrix drives any initial probability vector toward the unique steady-state vector.",
     "quote": null,
@@ -1516,20 +1516,20 @@
     "page": 425
    }
   ],
-  "task": "Compute the SVD of a 2x2 matrix by finding eigenvalues of AT A and AAT.",
+  "task": "Compute the SVD of a 2x2 matrix by finding eigenvalues of AᵀA and AAᵀ.",
   "questions": [
    {
     "type": "mcq",
     "question": "What are the singular values of an m x n matrix A defined to be?",
     "choices": [
-     "The eigenvalues of AT A",
-     "The square roots of the positive eigenvalues of AT A",
-     "The eigenvalues of AAT",
+     "The eigenvalues of AᵀA",
+     "The square roots of the positive eigenvalues of AᵀA",
+     "The eigenvalues of AAᵀ",
      "The absolute values of the eigenvalues of A"
     ],
     "answerIndex": 1,
-    "answer": "The square roots of the positive eigenvalues of AT A",
-    "explanation": "Singular values are specifically defined as the square roots of the positive eigenvalues of the symmetric matrix AT A.",
+    "answer": "The square roots of the positive eigenvalues of AᵀA",
+    "explanation": "Singular values are specifically defined as the square roots of the positive eigenvalues of the symmetric matrix AᵀA.",
     "quote": "The singular values of A are the square roots of the positive eigenvalues of AT A.",
     "source": {
      "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
@@ -1540,14 +1540,14 @@
     "type": "mcq",
     "question": "If A is an m x n matrix, which matrices share the exact same nonzero eigenvalues?",
     "choices": [
-     "A and AT",
-     "AT A and AAT",
+     "A and Aᵀ",
+     "AᵀA and AAᵀ",
      "U and V",
-     "AT A and Σ"
+     "AᵀA and Σ"
     ],
     "answerIndex": 1,
-    "answer": "AT A and AAT",
-    "explanation": "Proposition 7.68 establishes that AT A and AAT share the same nonzero eigenvalues.",
+    "answer": "AᵀA and AAᵀ",
+    "explanation": "Proposition 7.68 establishes that AᵀA and AAᵀ share the same nonzero eigenvalues.",
     "quote": "Let A be an m × n matrix. Then AT A and AAT have the same nonzero eigenvalues.",
     "source": {
      "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
@@ -1557,8 +1557,8 @@
    {
     "type": "short",
     "question": "In the SVD factorization A = UΣV T, what type of matrix is U for an m x n matrix A?",
-    "answer": "U is an m × m orthogonal matrix whose columns are eigenvectors of AAT.",
-    "explanation": "The matrix U is formed by an orthonormal basis of eigenvectors of AAT, making it an m x m orthogonal matrix.",
+    "answer": "U is an m × m orthogonal matrix whose columns are eigenvectors of AAᵀ.",
+    "explanation": "The matrix U is formed by an orthonormal basis of eigenvectors of AAᵀ, making it an m x m orthogonal matrix.",
     "quote": "U is an m × m orthogonal matrix whose columns are eigenvectors of AAT.",
     "source": {
      "file": "kuttler-first-course-in-linear-algebra-2023.pdf",
@@ -1568,7 +1568,7 @@
    {
     "type": "short",
     "question": "What does Corollary 7.70 state regarding the rank of a matrix A?",
-    "answer": "The rank of A and AT equals the number of singular values.",
+    "answer": "The rank of A and Aᵀ equals the number of singular values.",
     "explanation": "The rank of the matrix is determined by how many nonzero singular values it possesses.",
     "quote": "Let A be an m × n matrix. Then the rank of A and AT equals the number of singular values.",
     "source": {

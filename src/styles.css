@@ -18,7 +18,7 @@
   --surface: #ffffff;
   --ink: #1d2330;
   --ink-2: #4d5566;
-  --ink-3: #8a91a0;
+  --ink-3: #656c7a;
   --line: #e4e2da;
   --accent: #2f5bd3;
   --accent-ink: #ffffff;
@@ -56,7 +56,7 @@
     --surface: #1b1f29;
     --ink: #e9ebf0;
     --ink-2: #b4bac6;
-    --ink-3: #7d8495;
+    --ink-3: #8b92a2;
     --line: #2c3240;
     --accent: #7c9cff;
     --accent-ink: #0d1326;
@@ -80,7 +80,8 @@ body {
 .page {
   max-width: var(--content);
   margin: 0 auto;
-  padding: var(--s6) var(--s5) var(--s7);
+  /* Extra room at the bottom: the live host shows a 64 px "Powered by Netlify" badge there. */
+  padding: var(--s6) var(--s5) calc(var(--s7) + 64px);
 }
 
 /* ---------- header bar (every screen) ---------- */

@@ -307,8 +307,9 @@ export default function App() {
               {result?.sample && (
                 <p className="alert info small">
                   <strong>Sample result.</strong> This is a saved AI extraction of the demo
-                  syllabus, shown instantly so you don&rsquo;t have to wait. Upload your own PDF to
-                  see the AI read it live.
+                  syllabus, checked by the same rules as a live upload and reviewed by hand, shown
+                  instantly so you don&rsquo;t have to wait. Upload your own PDF to see the AI read
+                  it live.
                 </p>
               )}
               {result?.quality && <QualityBanner quality={result.quality} />}
