@@ -259,9 +259,11 @@ const sameDay = (m, d) => m.month === d.getUTCMonth() && m.day === d.getUTCDate(
  * - every occurrence of the item that has a date (see dateFor) must give `iso`'s day,
  * - a weekday next to it must match; a numeric date whose order the syllabus doesn't
  *   settle ("1/4") is not accepted,
- * - the year: one written next to it must match; else the date must lie within the
- *   syllabus's fully dated span (± MARGIN_DAYS); else it is accepted with yearAssumed so the
- *   student confirms it (a year printed elsewhere, like "Fall 2026", only rules years out).
+ * - the year: every year written next to it must agree and match; else the date must lie
+ *   within the syllabus's fully dated span (± MARGIN_DAYS), and the year counts as found only
+ *   if that day and month fall in the span in one year alone; otherwise it is accepted with
+ *   yearAssumed so the student confirms it (a year printed elsewhere, like "Fall 2026", only
+ *   rules years out).
  */
 export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
   const d = parseIso(iso);
@@ -293,11 +295,18 @@ export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
     };
   }
 
-  const stated = owned.find((x) => x.year !== null);
-  if (stated) {
-    return stated.year === d.getUTCFullYear()
+  // Every year printed next to this item counts: two different ones settle nothing.
+  const stated = [...new Set(owned.map((x) => x.year).filter((y) => y !== null))].sort();
+  if (stated.length > 1) {
+    return {
+      ok: false,
+      reason: `the syllabus gives this item two different years (${stated.join(' and ')})`,
+    };
+  }
+  if (stated.length) {
+    return stated[0] === d.getUTCFullYear()
       ? { ok: true }
-      : { ok: false, reason: `the syllabus gives the year ${stated.year}` };
+      : { ok: false, reason: `the syllabus gives the year ${stated[0]}` };
   }
   if (ctx.span) {
     const lo = ctx.span.min.getTime() - MARGIN_DAYS * DAY_MS;
@@ -308,7 +317,18 @@ export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
         reason: `${fmt(d)} is outside the course dates (${fmt(ctx.span.min)} – ${fmt(ctx.span.max)})`,
       };
     }
-    return { ok: true };
+    // The span only settles the year if this day and month fall inside it in one year alone.
+    // A span stretched by an unrelated date (a textbook's 2024) or one covering two Septembers
+    // leaves more than one year possible, so the student confirms it.
+    const inSpan = (y) => {
+      const c = parseIso(`${y}-${iso.slice(5)}`);
+      return c && c.getTime() >= lo && c.getTime() <= hi;
+    };
+    const first = new Date(lo).getUTCFullYear();
+    const last = new Date(hi).getUTCFullYear();
+    let possible = 0;
+    for (let y = first; y <= last; y++) if (inSpan(y)) possible++;
+    return possible === 1 ? { ok: true } : { ok: true, yearAssumed: true };
   }
   if (ctx.courseYears) {
     const [lo, hi] = ctx.courseYears;

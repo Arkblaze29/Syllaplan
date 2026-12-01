@@ -405,17 +405,24 @@ input[type='date'] {
   color-scheme: light dark;
 }
 
+/* minmax(0, …) and min-width: 0 let tracks and fields shrink below an input's default width
+   (about 167px), which otherwise pushes a phone's two columns out of the card. */
 .grid-fields {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px 14px;
 }
 .grid-fields label {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
   font-size: 13px;
   color: var(--ink-3);
+}
+.grid-fields :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
 }
 .grid-fields .span-2 {
   grid-column: span 2;
@@ -841,7 +848,7 @@ input[type='date'] {
 
 @media (max-width: 640px) {
   .grid-fields {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .session-list {
     columns: 1;
