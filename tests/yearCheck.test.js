@@ -243,8 +243,9 @@ test('8: a qualified unrelated heading beside the course range neither widens no
 
 test('9: course headings on their own line, as PDFs lay them out, still count', () => {
   for (const src of [
-    // The demo's table layout: the week label on the line above its range.
-    'MATERIAL & ASSIGNMENTS\nREFERENCE\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nDay 9 (Tue, Sep 15): Quiz #1: September 15.',
+    // The demo's table layout: numbered week rows, each label on the line above its range,
+    // under column headers and cell text with no closing punctuation.
+    'MATERIAL & ASSIGNMENTS\nREFERENCE\nWEEK 2\nSeptember 7, 2026 ~\nSeptember 11, 2026\nDay 4 (Mon, Sep 7): Vectors\nhworks.com\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nDay 9 (Tue, Sep 15): Quiz #1: September 15.',
     'Course dates:\nSeptember 1, 2026 – December 20, 2026\nQuiz #1: September 15.',
     'COURSE: September 1, 2026 to December 20, 2026\nQuiz #1: September 15.',
   ]) {
@@ -252,6 +253,76 @@ test('9: course headings on their own line, as PDFs lay them out, still count', 
     const r = pipeline(src, '2026-09-15');
     assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' }, src);
   }
+});
+
+// ---------------------------------------------------------------- headings wrapped over lines
+
+test('10: an unrelated heading wrapped before "Week 1:" does not settle the year', () => {
+  for (const src of [
+    'Fall 2026.\nDataset collection schedule,\nWeek 1: September 1, 2026 to September 20, 2026.\nQuiz #1: September 15.',
+    'Fall 2026.\nDataset collection schedule,\nWeek 1:\nSeptember 1, 2026 to September 20, 2026\nQuiz #1: September 15.',
+    // No comma, title case: still unclear whose week this is.
+    'Fall 2026.\nSurvey Fieldwork\nWeek 1: September 1, 2026 to September 20, 2026.\nQuiz #1: September 15.',
+  ]) {
+    assert.equal(dateContext(src).span, null, src);
+    const r = pipeline(src, '2026-09-15');
+    assert.equal(r.a.yearAssumed, true, src);
+    assert.equal(r.needs.reason, 'year-unconfirmed', src);
+    assertHeldBack(r, src);
+    assertConfirmable(r, '2026-09-15');
+  }
+});
+
+test('11–12: a historical or archived heading wrapped mid-phrase does not settle the year', () => {
+  for (const head of [
+    'Previous\nsemester:',
+    'Previous\nSemester:',
+    'Archived\ncourse:',
+    'Archived\nCourse dates:\n',
+    'Last year’s\nclasses run from',
+  ]) {
+    const src = `Fall 2026.\n${head} September 1, 2024 to December 20, 2024.\nQuiz #1: September 15.`;
+    assert.equal(dateContext(src).span, null, head);
+    const v = check(src, '2024-09-15');
+    assert.ok(!v.ok || v.yearAssumed, `${head} ${JSON.stringify(v)}`);
+    assertHeldBack(pipeline(src, '2024-09-15'), head);
+  }
+});
+
+test('13: a wrapped heading beside the course range neither widens nor replaces it', () => {
+  for (const [head, y] of [
+    ['Previous\nsemester:', 2024],
+    ['Dataset collection schedule,\nWeek 1:', 2027],
+  ]) {
+    const src = `Course: September 1, 2026 to December 20, 2026.\n${head} September 1, ${y} to December 20, ${y}.\nQuiz #1: September 15.`;
+    const { span } = dateContext(src);
+    assert.deepEqual(
+      [span.min, span.max].map((d) => d.toISOString().slice(0, 10)),
+      ['2026-09-01', '2026-12-20'],
+      head,
+    );
+    assertHeldBack(pipeline(src, `${y}-09-15`), `${head} ${y}`);
+    const r = pipeline(src, '2026-09-15');
+    assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' }, head);
+  }
+});
+
+test('14: standalone course and week headings and wrapped ranges still count', () => {
+  for (const src of [
+    'Fall 2026.\nWeek 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nQuiz #1: September 15.',
+    'Week 3: September 14, 2026 to September 18, 2026.\nQuiz #1: September 15.',
+    'Fall 2026.\nCourse:\nSeptember 1, 2026 to\nDecember 20, 2026\nQuiz #1: September 15.',
+    'Fall 2026. Course: September 1, 2026 to December 20, 2026.\nQuiz #1: September 15.',
+  ]) {
+    assert.ok(dateContext(src).span, src);
+    const r = pipeline(src, '2026-09-15');
+    assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' }, src);
+  }
+  // A lone week row under an unpunctuated line could be part of another heading: confirm.
+  const lone =
+    'Fall 2026\nREFERENCE\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nQuiz #1: September 15.';
+  assert.equal(dateContext(lone).span, null);
+  assertHeldBack(pipeline(lone, '2026-09-15'), 'lone week row');
 });
 
 // ---------------------------------------------------------------- confirming the year

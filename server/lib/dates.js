@@ -147,23 +147,34 @@ const RANGE_GAP = /^\s*(?:[-–—~]|to|through|thru|until|till)\s*$/;
  */
 const SCHEDULE_HEADING =
   /^\s*(?:[•·*-]\s*)?(?:course|class(?:es)?|semester|term|quarter|trimester|lectures?|teaching|instruction|(?:week|session|module|unit|lecture|day)\s+\d+)(?:\s+(?:dates?|period|schedule|runs?|meets?|held))?\s*(?:[:(–—-]\s*)?(?:from\s+)?$/;
-/** Where a heading starts: after a line break or the end of a sentence. */
-const lastBoundary = (s) =>
-  Math.max(s.lastIndexOf('\n'), ...[...s.matchAll(/[.;!?](?=\s)/g)].map((m) => m.index));
+/** A numbered schedule row label: "Week 3", "Session 12". */
+const NUMBERED = /^\s*(?:[•·*-]\s*)?(week|session|module|unit|lecture|day)\s+(\d+)/;
+/** A line that plainly runs on into the next: "Dataset collection schedule,", "… of". */
+const RUNS_ON = /(?:[,&(/-]|\b(?:and|or|of|for|the|a|an|to|in|on|at|from|with|by))$/;
 
 /**
- * The full heading in front of the date at `at` in line-preserving text: back to the last line
- * break or sentence end, or, when the date starts its line, the whole line above (a PDF table
- * puts "WEEK 1" on its own line). Only a window is read; a heading longer than that can't be a
- * schedule label anyway.
+ * The heading in front of the date at `at` in line-preserving text, and how it begins:
+ * - heading: the text since the last sentence end on the date's line, or, when the date starts
+ *   its line, the line above (a PDF table puts "WEEK 1" on its own line);
+ * - lead: 'clean' if the heading starts the document or follows a sentence end, so it is whole;
+ *   'continued' if the line before it plainly runs on ("Dataset collection schedule,"), so it
+ *   is the tail of a longer heading; 'unclear' if that line just stops ("Previous",
+ *   "REFERENCE"): a wrapped heading or a table cell, the text alone can't tell.
  */
 function headingBefore(text, at) {
-  const before = text.slice(Math.max(0, at - 200), at);
-  const cut = lastBoundary(before);
-  const heading = before.slice(cut + 1);
-  if (heading.trim() || before[cut] !== '\n') return heading;
-  const above = before.slice(0, cut);
-  return above.slice(lastBoundary(above) + 1);
+  const lineStart = text.lastIndexOf('\n', at - 1) + 1;
+  let lineAt = lineStart;
+  let line = text.slice(lineStart, at);
+  if (!line.trim() && lineStart > 0) {
+    lineAt = text.lastIndexOf('\n', lineStart - 2) + 1;
+    line = text.slice(lineAt, lineStart - 1);
+  }
+  const end = [...line.matchAll(/[.;!?](?=\s)/g)].at(-1);
+  if (end) return { heading: line.slice(end.index + 1), lead: 'clean' };
+  if (lineAt === 0) return { heading: line, lead: 'clean' };
+  const above = text.slice(text.lastIndexOf('\n', lineAt - 2) + 1, lineAt - 1).trimEnd();
+  const lead = /[.;!?]$/.test(above) ? 'clean' : RUNS_ON.test(above) ? 'continued' : 'unclear';
+  return { heading: line, lead };
 }
 
 /**
@@ -190,20 +201,27 @@ export function dateContext(sourceText) {
     .filter(Boolean)
     .join('\n');
   const mentions = findDateMentions(lines, order);
-  const full = [];
+  const ranges = [];
   for (let i = 0; i + 1 < mentions.length; i++) {
     const [a, b] = [mentions[i], mentions[i + 1]];
     if (!a.year || !b.year || a.ambiguous || b.ambiguous) continue;
     const from = Date.UTC(a.year, a.month, a.day);
     const to = Date.UTC(b.year, b.month, b.day);
-    if (
-      to >= from &&
-      RANGE_GAP.test(lines.slice(a.end, b.index)) &&
-      SCHEDULE_HEADING.test(headingBefore(lines, a.index))
-    ) {
-      full.push(from, to);
-    }
+    if (to < from || !RANGE_GAP.test(lines.slice(a.end, b.index))) continue;
+    const { heading, lead } = headingBefore(lines, a.index);
+    if (lead === 'continued' || !SCHEDULE_HEADING.test(heading)) continue;
+    ranges.push({ from, to, lead, row: NUMBERED.exec(heading) });
   }
+  // A heading whose start is unclear counts only as a row of a schedule table: the same label
+  // numbered at least twice ("WEEK 1", "WEEK 2"), each over its own dated range. A lone
+  // "Week 1:" or "semester:" after an unpunctuated line may finish someone else's heading.
+  const rowNumbers = new Map();
+  for (const { row } of ranges) {
+    if (row) rowNumbers.set(row[1], (rowNumbers.get(row[1]) ?? new Set()).add(row[2]));
+  }
+  const full = ranges
+    .filter((r) => r.lead === 'clean' || (r.row && rowNumbers.get(r.row[1]).size >= 2))
+    .flatMap((r) => [r.from, r.to]);
   const span = full.length
     ? { min: new Date(Math.min(...full)), max: new Date(Math.max(...full)) }
     : null;
