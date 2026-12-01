@@ -140,17 +140,37 @@ export function findDateMentions(norm, order = numericOrder(norm)) {
 /** What may sit between the two ends of a printed date range. */
 const RANGE_GAP = /^\s*(?:[-–—~]|to|through|thru|until|till)\s*$/;
 /**
- * A range is the course's schedule only when a schedule label sits right before it:
+ * A range is the course's schedule only when its WHOLE heading is a schedule label:
  * "Course: …", "Course dates: …", "Classes run from …", "Semester: …", "Lectures (…)",
- * "Week 3 …". A range under any other heading (a dataset, a reading, a survey) is not.
+ * "Week 3 …". Anything else in the heading — "Previous semester:", "Archived course:",
+ * "Dataset collection schedule, Week 1:" — means it is not this course's schedule.
  */
-const SCHEDULE_LABEL =
-  /(?<!\p{L})(?:course|class(?:es)?|semester|term|quarter|trimester|lectures?|teaching|instruction|(?:week|session|module|unit|lecture|day)\s+\d+)(?:\s+(?:dates?|period|schedule|runs?|meets?|held))?\s*(?:[:(,–—-]\s*)?(?:from\s+)?$/u;
+const SCHEDULE_HEADING =
+  /^\s*(?:[•·*-]\s*)?(?:course|class(?:es)?|semester|term|quarter|trimester|lectures?|teaching|instruction|(?:week|session|module|unit|lecture|day)\s+\d+)(?:\s+(?:dates?|period|schedule|runs?|meets?|held))?\s*(?:[:(–—-]\s*)?(?:from\s+)?$/;
+/** Where a heading starts: after a line break or the end of a sentence. */
+const lastBoundary = (s) =>
+  Math.max(s.lastIndexOf('\n'), ...[...s.matchAll(/[.;!?](?=\s)/g)].map((m) => m.index));
+
+/**
+ * The full heading in front of the date at `at` in line-preserving text: back to the last line
+ * break or sentence end, or, when the date starts its line, the whole line above (a PDF table
+ * puts "WEEK 1" on its own line). Only a window is read; a heading longer than that can't be a
+ * schedule label anyway.
+ */
+function headingBefore(text, at) {
+  const before = text.slice(Math.max(0, at - 200), at);
+  const cut = lastBoundary(before);
+  const heading = before.slice(cut + 1);
+  if (heading.trim() || before[cut] !== '\n') return heading;
+  const above = before.slice(0, cut);
+  return above.slice(lastBoundary(above) + 1);
+}
 
 /**
  * What the syllabus itself says about dates, computed once per document:
- * - span: earliest/latest end of a fully dated range under a schedule label ("Course: Sep 1,
- *   2026 – Dec 20, 2026", "Week 3 …"); lone full dates and other ranges don't count,
+ * - span: earliest/latest end of a fully dated range whose whole heading is a schedule label
+ *   ("Course: Sep 1, 2026 – Dec 20, 2026", "Week 3 …"); lone full dates and ranges under any
+ *   other heading don't count,
  * - courseYears: [y-1, y+1] around the latest plausible year printed anywhere ("Fall 2026"
  *   → its January finals; "Spring 2027" → a December start). It only rules years out: a date
  *   accepted through it still carries yearAssumed,
@@ -163,7 +183,13 @@ export function dateContext(sourceText) {
   // December 20, 2026", "Week 1 December 22, 2026 ~ December 24, 2026") are the course's own
   // dates. A lone full date (a textbook's publication, a "last updated") or a range under
   // another heading (a dataset's collection period) says nothing about when the course runs.
-  const mentions = findDateMentions(norm, order);
+  // Line breaks are kept here so a heading is read whole, not as the tail of a longer one.
+  const lines = (sourceText ?? '')
+    .split(/\r?\n/)
+    .map((l) => normalize(l))
+    .filter(Boolean)
+    .join('\n');
+  const mentions = findDateMentions(lines, order);
   const full = [];
   for (let i = 0; i + 1 < mentions.length; i++) {
     const [a, b] = [mentions[i], mentions[i + 1]];
@@ -172,8 +198,8 @@ export function dateContext(sourceText) {
     const to = Date.UTC(b.year, b.month, b.day);
     if (
       to >= from &&
-      RANGE_GAP.test(norm.slice(a.end, b.index)) &&
-      SCHEDULE_LABEL.test(norm.slice(Math.max(0, a.index - 40), a.index))
+      RANGE_GAP.test(lines.slice(a.end, b.index)) &&
+      SCHEDULE_HEADING.test(headingBefore(lines, a.index))
     ) {
       full.push(from, to);
     }

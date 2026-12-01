@@ -196,6 +196,64 @@ test('4: course, class, term and week ranges still count as the schedule', () =>
   }
 });
 
+// ---------------------------------------------------------------- qualified headings
+
+test('5–6: a previous or archived course’s range does not settle the year', () => {
+  for (const heading of ['Previous semester:', 'Archived course:', 'Last term’s classes:']) {
+    const src = `Fall 2026. ${heading} September 1, 2024 to December 20, 2024. Quiz #1: September 15.`;
+    assert.equal(dateContext(src).span, null, heading);
+    const v = check(src, '2024-09-15');
+    assert.ok(!v.ok || v.yearAssumed, `${heading} ${JSON.stringify(v)}`);
+    assertHeldBack(pipeline(src, '2024-09-15'), heading);
+  }
+});
+
+test('7: a schedule word at the end of another heading does not make it the course’s', () => {
+  for (const src of [
+    'Fall 2026. Dataset collection schedule, Week 1: September 1, 2026 to September 20, 2026. Quiz #1: September 15.',
+    // The same heading on the line above the range.
+    'Fall 2026.\nDataset collection schedule, Week 1:\nSeptember 1, 2026 to September 20, 2026\nQuiz #1: September 15.',
+  ]) {
+    assert.equal(dateContext(src).span, null, src);
+    const r = pipeline(src, '2026-09-15');
+    assert.equal(r.a.yearAssumed, true, src);
+    assert.equal(r.needs.reason, 'year-unconfirmed', src);
+    assertHeldBack(r, src);
+    assertConfirmable(r, '2026-09-15');
+  }
+});
+
+test('8: a qualified unrelated heading beside the course range neither widens nor replaces it', () => {
+  for (const [heading, y] of [
+    ['Previous semester:', 2024],
+    ['Dataset collection schedule, Week 1:', 2027],
+  ]) {
+    const src = `Course: September 1, 2026 to December 20, 2026.\n${heading} September 1, ${y} to December 20, ${y}. Quiz #1: September 15.`;
+    const { span } = dateContext(src);
+    assert.deepEqual(
+      [span.min, span.max].map((d) => d.toISOString().slice(0, 10)),
+      ['2026-09-01', '2026-12-20'],
+      heading,
+    );
+    assertHeldBack(pipeline(src, `${y}-09-15`), `${heading} ${y}`);
+    const r = pipeline(src, '2026-09-15');
+    assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' }, heading);
+  }
+});
+
+test('9: course headings on their own line, as PDFs lay them out, still count', () => {
+  for (const src of [
+    // The demo's table layout: the week label on the line above its range.
+    'MATERIAL & ASSIGNMENTS\nREFERENCE\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nDay 9 (Tue, Sep 15): Quiz #1: September 15.',
+    'Course dates:\nSeptember 1, 2026 – December 20, 2026\nQuiz #1: September 15.',
+    'COURSE: September 1, 2026 to December 20, 2026\nQuiz #1: September 15.',
+  ]) {
+    assert.ok(dateContext(src).span, src);
+    const r = pipeline(src, '2026-09-15');
+    assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' }, src);
+  }
+});
+
 // ---------------------------------------------------------------- confirming the year
 
 test('confirming the year makes it the student’s date, and then it is planned', () => {
