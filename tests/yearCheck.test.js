@@ -243,9 +243,6 @@ test('8: a qualified unrelated heading beside the course range neither widens no
 
 test('9: course headings on their own line, as PDFs lay them out, still count', () => {
   for (const src of [
-    // The demo's table layout: numbered week rows, each label on the line above its range,
-    // under column headers and cell text with no closing punctuation.
-    'MATERIAL & ASSIGNMENTS\nREFERENCE\nWEEK 2\nSeptember 7, 2026 ~\nSeptember 11, 2026\nDay 4 (Mon, Sep 7): Vectors\nhworks.com\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nDay 9 (Tue, Sep 15): Quiz #1: September 15.',
     'Course dates:\nSeptember 1, 2026 – December 20, 2026\nQuiz #1: September 15.',
     'COURSE: September 1, 2026 to December 20, 2026\nQuiz #1: September 15.',
   ]) {
@@ -325,6 +322,91 @@ test('14: standalone course and week headings and wrapped ranges still count', (
   assertHeldBack(pipeline(lone, '2026-09-15'), 'lone week row');
 });
 
+// ---------------------------------------------------------------- numbered rows of other tables
+
+const rows = (title, label, y, [a, b, c, d]) =>
+  `Fall 2026.\n${title}\n${label} 1:\nSeptember ${a}, ${y} to September ${b}, ${y}\n${title}\n${label} 2:\nSeptember ${c}, ${y} to September ${d}, ${y}\nQuiz #1: September 15.`;
+
+test('15: repeated "Week 1 / Week 2" rows of another table do not settle 2024', () => {
+  const src = rows('Survey Fieldwork', 'Week', 2024, [1, 7, 8, 20]);
+  assert.equal(dateContext(src).span, null);
+  const v = check(src, '2024-09-15');
+  assert.ok(!v.ok || v.yearAssumed, JSON.stringify(v));
+  assertHeldBack(pipeline(src, '2024-09-15'), 'survey 2024');
+});
+
+test('16–17: other numbered tables in the term year need the student to confirm', () => {
+  for (const src of [
+    rows('Survey Fieldwork', 'Week', 2026, [1, 7, 8, 20]),
+    rows('Lab Equipment Booking', 'Session', 2026, [1, 10, 11, 30]),
+    rows('Club Activities', 'Module', 2026, [2, 9, 10, 25]),
+  ]) {
+    assert.equal(dateContext(src).span, null, src);
+    const r = pipeline(src, '2026-09-15');
+    assert.equal(r.a.yearAssumed, true, src);
+    assert.equal(r.needs.reason, 'year-unconfirmed', src);
+    assertHeldBack(r, src);
+    assertConfirmable(r, '2026-09-15');
+  }
+});
+
+test('18: another table’s rows beside the course range neither widen it nor borrow it', () => {
+  const src = `Fall 2026.\nCourse: September 1, 2026 to December 20, 2026.\n${rows('Survey Fieldwork', 'Week', 2027, [1, 7, 8, 20]).replace('Fall 2026.\n', '')}`;
+  const { span } = dateContext(src);
+  assert.deepEqual(
+    [span.min, span.max].map((d) => d.toISOString().slice(0, 10)),
+    ['2026-09-01', '2026-12-20'],
+  );
+  assertHeldBack(pipeline(src, '2027-09-15'), 'survey 2027');
+  const r = pipeline(src, '2026-09-15');
+  assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' });
+});
+
+test('19: an item’s own printed weekday and the course’s one term settle its year', () => {
+  for (const [src, iso, evidence] of [
+    // A schedule table whose rows are not trusted: the item's own weekday settles it.
+    [
+      'Fall 2026\nMATERIAL & ASSIGNMENTS\nREFERENCE\nWEEK 2\nSeptember 7, 2026 ~\nSeptember 11, 2026\nhworks.com\nWEEK 3\nSeptember 14, 2026 ~\nSeptember 18, 2026\nDay 9 (Tue, Sep 15): Quiz #1',
+      '2026-09-15',
+      'Day 9 (Tue, Sep 15): Quiz #1',
+    ],
+    // The demo's term format, across New Year.
+    [
+      'Course Syllabus 2026-2027 Winter\nDay 4 (Mon, Dec 28): Quiz #1',
+      '2026-12-28',
+      'Day 4 (Mon, Dec 28): Quiz #1',
+    ],
+    [
+      'Winter 2026-2027. Day 13 (Fri, Jan 8): Quiz #1',
+      '2027-01-08',
+      'Day 13 (Fri, Jan 8): Quiz #1',
+    ],
+  ]) {
+    const r = pipeline(src, iso, evidence);
+    assert.equal(r.a.dateCheck, 'verified', src);
+    assert.equal(r.a.yearAssumed, undefined, src);
+    assert.deepEqual(r.item.anchor, { date: iso, source: 'syllabus' }, src);
+  }
+  // A weekday that fits another year: rejected, as before.
+  assert.equal(
+    check('Fall 2026. Tue, Sep 15: Quiz #1', '2024-09-15', 'Tue, Sep 15: Quiz #1').ok,
+    false,
+  );
+});
+
+test('20: a weekday alone, or with two different terms, does not settle the year', () => {
+  for (const src of [
+    'Tue, Sep 15: Quiz #1',
+    'Fall 2026. Previously offered Fall 2020. Tue, Sep 15: Quiz #1',
+    'Textbook (2026 edition). Tue, Sep 15: Quiz #1',
+  ]) {
+    const r = pipeline(src, '2026-09-15', 'Tue, Sep 15: Quiz #1');
+    assert.equal(r.a.yearAssumed, true, src);
+    assertHeldBack(r, src);
+    assertConfirmable(r, '2026-09-15');
+  }
+});
+
 // ---------------------------------------------------------------- confirming the year
 
 test('confirming the year makes it the student’s date, and then it is planned', () => {
@@ -375,13 +457,39 @@ test('d: a December–January course still settles the year of a January date', 
   assert.equal(tilde.span.min.toISOString().slice(0, 10), '2026-12-22');
 });
 
-test('d: the demo syllabus’s course dates still settle its years', async () => {
+test('d: the demo syllabus still verifies every dated item, from its own evidence', async () => {
   const { text } = await readPdf(await readFile('demo/syllabus.pdf'));
   const ctx = dateContext(text);
+  // WEEK 1 and 2 sit under unpunctuated table text, so they aren't trusted. WEEK 3 follows a
+  // finished sentence, a clean heading, so its range is.
   assert.deepEqual(
     [ctx.span.min, ctx.span.max].map((d) => d.toISOString().slice(0, 10)),
-    ['2026-12-22', '2027-01-08'],
+    ['2027-01-04', '2027-01-08'],
   );
+  // "Course Syllabus 2026-2027 Winter", printed in every page header.
+  assert.deepEqual(ctx.termYears, [2026, 2027]);
+  const { outline } = JSON.parse(await readFile('demo/extraction.json', 'utf8'));
+  const items = [
+    ...outline.sessions.map((s) => [s.date, s.evidence, [s.label]]),
+    ...outline.topics.map((t) => [t.taughtOn, t.evidence, [t.title, t.reference]]),
+    ...outline.assessments.map((a) => [a.date, a.evidence, [a.name]]),
+  ].filter(([iso, quote]) => iso && quote);
+  const tallyWith = (c) => {
+    const tally = { verified: 0, yearAssumed: 0, rejected: 0 };
+    for (const [iso, quote, ids] of items) {
+      const v = verifyDate({ quote, iso, identifiers: ids.filter(Boolean), ctx: c });
+      tally[!v.ok ? 'rejected' : v.yearAssumed ? 'yearAssumed' : 'verified']++;
+    }
+    return tally;
+  };
+  assert.deepEqual(tallyWith(ctx), { verified: 37, yearAssumed: 0, rejected: 0 });
+  // Without any range: the 34 that print a weekday ("Day 4 (Mon, Dec 28)") still verify from
+  // the term alone; the 3 that don't would need confirming.
+  assert.deepEqual(tallyWith({ ...ctx, span: null }), {
+    verified: 34,
+    yearAssumed: 3,
+    rejected: 0,
+  });
 });
 
 test('d: a year printed with the item itself is verified, even beside a textbook date', () => {

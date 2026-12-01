@@ -147,19 +147,13 @@ const RANGE_GAP = /^\s*(?:[-–—~]|to|through|thru|until|till)\s*$/;
  */
 const SCHEDULE_HEADING =
   /^\s*(?:[•·*-]\s*)?(?:course|class(?:es)?|semester|term|quarter|trimester|lectures?|teaching|instruction|(?:week|session|module|unit|lecture|day)\s+\d+)(?:\s+(?:dates?|period|schedule|runs?|meets?|held))?\s*(?:[:(–—-]\s*)?(?:from\s+)?$/;
-/** A numbered schedule row label: "Week 3", "Session 12". */
-const NUMBERED = /^\s*(?:[•·*-]\s*)?(week|session|module|unit|lecture|day)\s+(\d+)/;
-/** A line that plainly runs on into the next: "Dataset collection schedule,", "… of". */
-const RUNS_ON = /(?:[,&(/-]|\b(?:and|or|of|for|the|a|an|to|in|on|at|from|with|by))$/;
-
 /**
- * The heading in front of the date at `at` in line-preserving text, and how it begins:
- * - heading: the text since the last sentence end on the date's line, or, when the date starts
- *   its line, the line above (a PDF table puts "WEEK 1" on its own line);
- * - lead: 'clean' if the heading starts the document or follows a sentence end, so it is whole;
- *   'continued' if the line before it plainly runs on ("Dataset collection schedule,"), so it
- *   is the tail of a longer heading; 'unclear' if that line just stops ("Previous",
- *   "REFERENCE"): a wrapped heading or a table cell, the text alone can't tell.
+ * The heading in front of the date at `at` in line-preserving text, or null when it may be
+ * the tail of a longer one. The heading is the text since the last sentence end on the date's
+ * line, or, when the date starts its line, the line above. It is whole only if it starts the
+ * document or follows a sentence end; after a line that just stops ("Previous", "Dataset
+ * collection schedule,", "REFERENCE") it may finish a wrapped heading or sit in someone else's
+ * table, and the text alone can't tell — repeated "Week 1 / Week 2" rows included.
  */
 function headingBefore(text, at) {
   const lineStart = text.lastIndexOf('\n', at - 1) + 1;
@@ -170,18 +164,44 @@ function headingBefore(text, at) {
     line = text.slice(lineAt, lineStart - 1);
   }
   const end = [...line.matchAll(/[.;!?](?=\s)/g)].at(-1);
-  if (end) return { heading: line.slice(end.index + 1), lead: 'clean' };
-  if (lineAt === 0) return { heading: line, lead: 'clean' };
+  if (end) return line.slice(end.index + 1);
+  if (lineAt === 0) return line;
   const above = text.slice(text.lastIndexOf('\n', lineAt - 2) + 1, lineAt - 1).trimEnd();
-  const lead = /[.;!?]$/.test(above) ? 'clean' : RUNS_ON.test(above) ? 'continued' : 'unclear';
-  return { heading: line, lead };
+  return /[.;!?]$/.test(above) ? line : null;
+}
+
+const SEASON = 'fall|autumn|spring|summer|winter';
+/** A printed term: "Fall 2026", "Winter 2026-2027", "2026-2027 Winter", "2026 Spring". */
+const TERM = new RegExp(
+  `\\b(?:(?:${SEASON})\\s+(\\d{4})(?:\\s*[-/]\\s*(\\d{2}|\\d{4}))?|(\\d{4})(?:\\s*[-/]\\s*(\\d{2}|\\d{4}))?\\s+(?:${SEASON}))\\b`,
+  'g',
+);
+
+/**
+ * The years of the one term the syllabus prints: [first, last] — a single-year term allows
+ * the year either side (a winter term across New Year, January finals). null if no term, or
+ * if two different terms are printed (a "previously offered Fall 2020").
+ */
+function termYears(norm) {
+  const found = new Set();
+  for (const m of norm.matchAll(TERM)) {
+    const a = +(m[1] ?? m[3]);
+    const bRaw = m[2] ?? m[4];
+    const b = bRaw ? (bRaw.length === 2 ? Math.floor(a / 100) * 100 + +bRaw : +bRaw) : null;
+    found.add(b && b > a && b - a <= 1 ? `${a}-${b}` : `${a - 1}-${a + 1}`);
+  }
+  if (found.size !== 1) return null;
+  return [...found][0].split('-').map(Number);
 }
 
 /**
  * What the syllabus itself says about dates, computed once per document:
  * - span: earliest/latest end of a fully dated range whose whole heading is a schedule label
- *   ("Course: Sep 1, 2026 – Dec 20, 2026", "Week 3 …"); lone full dates and ranges under any
- *   other heading don't count,
+ *   and starts cleanly ("Course: Sep 1, 2026 – Dec 20, 2026", "Fall 2026.\nWeek 3 …"); lone
+ *   full dates, ranges under any other heading, and rows of a table whose owner the text
+ *   doesn't show (however many rows) don't count,
+ * - termYears: [first, last] year of the one term printed ("Fall 2026", "2026-2027 Winter"),
+ *   or null; with a weekday printed next to an item it settles that item's year,
  * - courseYears: [y-1, y+1] around the latest plausible year printed anywhere ("Fall 2026"
  *   → its January finals; "Spring 2027" → a December start). It only rules years out: a date
  *   accepted through it still carries yearAssumed,
@@ -201,27 +221,16 @@ export function dateContext(sourceText) {
     .filter(Boolean)
     .join('\n');
   const mentions = findDateMentions(lines, order);
-  const ranges = [];
+  const full = [];
   for (let i = 0; i + 1 < mentions.length; i++) {
     const [a, b] = [mentions[i], mentions[i + 1]];
     if (!a.year || !b.year || a.ambiguous || b.ambiguous) continue;
     const from = Date.UTC(a.year, a.month, a.day);
     const to = Date.UTC(b.year, b.month, b.day);
     if (to < from || !RANGE_GAP.test(lines.slice(a.end, b.index))) continue;
-    const { heading, lead } = headingBefore(lines, a.index);
-    if (lead === 'continued' || !SCHEDULE_HEADING.test(heading)) continue;
-    ranges.push({ from, to, lead, row: NUMBERED.exec(heading) });
+    const heading = headingBefore(lines, a.index);
+    if (heading !== null && SCHEDULE_HEADING.test(heading)) full.push(from, to);
   }
-  // A heading whose start is unclear counts only as a row of a schedule table: the same label
-  // numbered at least twice ("WEEK 1", "WEEK 2"), each over its own dated range. A lone
-  // "Week 1:" or "semester:" after an unpunctuated line may finish someone else's heading.
-  const rowNumbers = new Map();
-  for (const { row } of ranges) {
-    if (row) rowNumbers.set(row[1], (rowNumbers.get(row[1]) ?? new Set()).add(row[2]));
-  }
-  const full = ranges
-    .filter((r) => r.lead === 'clean' || (r.row && rowNumbers.get(r.row[1]).size >= 2))
-    .flatMap((r) => [r.from, r.to]);
   const span = full.length
     ? { min: new Date(Math.min(...full)), max: new Date(Math.max(...full)) }
     : null;
@@ -230,7 +239,12 @@ export function dateContext(sourceText) {
     .map(Number)
     .filter((y) => y <= thisYear + 5);
   const latest = years.length ? Math.max(...years) : null;
-  return { span, courseYears: latest ? [latest - 1, latest + 1] : null, order };
+  return {
+    span,
+    courseYears: latest ? [latest - 1, latest + 1] : null,
+    termYears: termYears(norm),
+    order,
+  };
 }
 
 // ---------------------------------------------------------------- item identity
@@ -379,6 +393,18 @@ export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
       ? { ok: true }
       : { ok: false, reason: `the syllabus gives the year ${stated[0]}` };
   }
+  // The item's own printed weekday ("Day 4 (Mon, Dec 28)", already checked to match) settles its
+  // year when exactly one year of the syllabus's one printed term has that day on that weekday.
+  // This is evidence about the item itself, so no other table's dates can lend it.
+  let weekdayPins = false;
+  if (ctx.termYears && owned.some((x) => x.weekday !== null)) {
+    const [first, last] = ctx.termYears;
+    const fits = [];
+    for (let y = first; y <= last; y++) {
+      if (parseIso(`${y}-${iso.slice(5)}`)?.getUTCDay() === d.getUTCDay()) fits.push(y);
+    }
+    weekdayPins = fits.length === 1 && fits[0] === d.getUTCFullYear();
+  }
   if (ctx.span) {
     const lo = ctx.span.min.getTime() - MARGIN_DAYS * DAY_MS;
     const hi = ctx.span.max.getTime() + MARGIN_DAYS * DAY_MS;
@@ -399,8 +425,9 @@ export function verifyDate({ quote, iso, identifiers, ctx = {} }) {
     const last = new Date(hi).getUTCFullYear();
     let possible = 0;
     for (let y = first; y <= last; y++) if (inSpan(y)) possible++;
-    return possible === 1 ? { ok: true } : { ok: true, yearAssumed: true };
+    return possible === 1 || weekdayPins ? { ok: true } : { ok: true, yearAssumed: true };
   }
+  if (weekdayPins) return { ok: true };
   if (ctx.courseYears) {
     const [lo, hi] = ctx.courseYears;
     const y = d.getUTCFullYear();
