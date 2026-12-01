@@ -10,7 +10,7 @@ Solo SLAY HACKS 2026 entry. See README.md for what the app does and how it check
   dates, verify, guard). Gemini via `@google/genai`.
 - No database: everything the student edits lives in the browser (localStorage + IndexedDB).
 - Pure logic in `src/lib/` (plan, effective dates, sessions, serverWake); tests in `tests/`.
-- Live: web on Netlify (https://syllaplan-189g.netlify.app/), API on Render free tier
+- Live: web as a Render static site (https://syllaplan-web.onrender.com/), API on Render free tier
   (https://syllaplan-api.onrender.com, sleeps when idle, ~20 s cold start).
 
 ## Commands

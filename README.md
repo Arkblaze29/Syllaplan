@@ -2,7 +2,7 @@
 
 Upload a syllabus PDF → get the course structure, a dated study plan, and practice quizzes.
 
-**Try it: <https://syllaplan-189g.netlify.app/>** — click **Try the demo syllabus** for an
+**Try it: <https://syllaplan-web.onrender.com/>** — click **Try the demo syllabus** for an
 instant walk-through (no AI quota used), or upload your own syllabus PDF.
 
 Built for SLAY HACKS 2026. Every date in the plan comes from your syllabus, from you, or from your
