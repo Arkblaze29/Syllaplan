@@ -169,16 +169,38 @@ export function pickPages(topic, pages, { max = 6, pasted = null } = {}) {
   // choose which pages are sent (a subtopic hit like "vectors" says nothing about "SVD").
   const byTitle = scorePages({ title: topic.title }, pool);
   const titleWeights = new Map(queryTerms([topic.title]).map((t) => [t, byTitle.weights.get(t)]));
-  if (coverage(byTitle.ranked.slice(0, max), titleWeights) < COVER_SHARE) {
+  const titleHits = new Map(byTitle.ranked.map((x) => [x.p, x.hits]));
+  /** Title coverage of exactly these pages. */
+  const share = (ps) =>
+    coverage(
+      ps.map((p) => ({ hits: titleHits.get(p) ?? [] })),
+      titleWeights,
+    );
+  if (share(byTitle.ranked.slice(0, max).map((x) => x.p)) < COVER_SHARE) {
     return { pages: [], covered: false };
   }
-  const { ranked } = topic.subtopics?.some(Boolean) ? scorePages(topic, pool) : byTitle;
-  const top = ranked.slice(0, max);
-  // The best pages, dropping the weakest until the request fits.
-  while (top.length > 1 && bytes(top.map((x) => x.p)) > EXCERPT_BYTES) top.pop();
   // Small notes go whole, as long as they fit in one quiz request.
   if (pages.length <= WHOLE_NOTES_PAGES && bytes(pool) <= EXCERPT_BYTES) {
     return { pages: pool, covered: true };
   }
-  return { pages: top.map((x) => x.p).sort(byPosition), covered: true };
+
+  // Subtopics choose the pages, best first — but the pages sent must still cover the title
+  // (R003): if they don't, the best title pages go in ahead of them until they do.
+  const { ranked } = topic.subtopics?.some(Boolean) ? scorePages(topic, pool) : byTitle;
+  let chosen = ranked.slice(0, max).map((x) => x.p);
+  const lead = [];
+  for (const { p } of byTitle.ranked) {
+    if (share([...lead, ...chosen]) >= COVER_SHARE) break;
+    if (!chosen.includes(p)) lead.push(p);
+  }
+  chosen = [...lead, ...chosen].slice(0, max);
+  // Drop pages until the request fits: the weakest one the title can spare, else the weakest.
+  while (chosen.length > 1 && bytes(chosen) > EXCERPT_BYTES) {
+    let i = chosen.length - 1;
+    while (i >= 0 && share(chosen.filter((_, k) => k !== i)) < COVER_SHARE) i--;
+    chosen.splice(i >= 0 ? i : chosen.length - 1, 1);
+  }
+  // What is sent must cover the topic; otherwise the quiz is written from the topic name.
+  if (share(chosen) < COVER_SHARE) return { pages: [], covered: false };
+  return { pages: chosen.sort(byPosition), covered: true };
 }

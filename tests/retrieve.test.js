@@ -101,3 +101,84 @@ test('excerpts always fit the quiz request limits', () => {
   assert.equal(r2.covered, true);
   assert.ok(bytes(r2.pages) <= 150_000, String(bytes(r2.pages)));
 });
+
+// ---- R003: coverage holds for the pages actually returned ----
+
+const hasTitle = (r) => r.pages.some((p) => /eigenvalue/i.test(p.text));
+
+test('R003: subtopic reranking keeps a page that covers the title', () => {
+  const topic = {
+    title: 'Eigenvalues',
+    subtopics: ['computer graphics', 'signals', 'images', 'compression', 'pixels', 'rendering'],
+  };
+  const pages = [
+    ...Array.from({ length: 25 }, (_, i) => ({
+      file: 'notes',
+      page: i + 1,
+      text: 'Eigenvalues are scalars associated with a linear transformation and its eigenvectors. '.repeat(
+        8,
+      ),
+    })),
+    ...Array.from({ length: 6 }, (_, i) => ({
+      file: 'notes',
+      page: i + 26,
+      text: 'Computer graphics signals images compression pixels rendering. '.repeat(20),
+    })),
+  ];
+  const r = pickPages(topic, pages);
+  assert.equal(r.covered, true);
+  assert.ok(hasTitle(r), JSON.stringify(r.pages.map((p) => p.page)));
+  // Subtopics still choose the rest.
+  assert.ok(r.pages.some((p) => /computer graphics/i.test(p.text)));
+  assert.ok(r.pages.length <= 6);
+  assert.ok(inOrder(r.pages));
+});
+
+test('R003: trimming to the byte budget keeps a page that covers the title', () => {
+  const bytes = (pages) => new TextEncoder().encode(JSON.stringify(pages)).length;
+  const fill = '特征值和特征向量'.repeat(1000);
+  // Subtopic pages outrank the two title pages, so the title pages are last in line — and
+  // 10 CJK pages are far over the budget, so trimming must drop some.
+  const pages = [
+    ...Array.from({ length: 8 }, (_, i) => ({
+      file: 'c.pdf',
+      page: i + 1,
+      text: `computer graphics, image compression, pixel rendering. ${fill}`.slice(0, 8000),
+    })),
+    ...[9, 10].map((page) => ({
+      file: 'c.pdf',
+      page,
+      text: `eigenvalues ${fill}`.slice(0, 8000),
+    })),
+  ];
+  const r = pickPages(
+    {
+      title: 'Eigenvalues',
+      subtopics: ['computer graphics', 'image compression', 'pixel rendering'],
+    },
+    pages,
+    { max: 10 },
+  );
+  assert.equal(r.covered, true);
+  assert.ok(hasTitle(r), JSON.stringify(r.pages.map((p) => p.page)));
+  assert.ok(bytes(r.pages) <= 150_000, String(bytes(r.pages)));
+  assert.ok(r.pages.length < 10 && r.pages.every((p) => p.text.length <= 8000));
+});
+
+test('R003: covered results on the demo notes always quote the topic’s title words', () => {
+  // Every maths demo topic: some returned page holds a word of its title.
+  const titleWords = (t) =>
+    t.title
+      .toLowerCase()
+      .match(/\p{L}{4,}/gu)
+      .map((w) => w.slice(0, 5));
+  for (const t of topics.filter((t) => !t.track)) {
+    const r = pickPages(t, notes.pages);
+    assert.equal(r.covered, true, t.title);
+    const text = r.pages.map((p) => p.text.toLowerCase()).join(' ');
+    assert.ok(
+      titleWords(t).some((w) => text.includes(w)),
+      t.title,
+    );
+  }
+});

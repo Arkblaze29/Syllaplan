@@ -305,3 +305,48 @@ test('minor 14: the summary knows when the course has ended', () => {
   assert.equal(buildPlan({ outline: demo, from: '2027-02-01' }).summary.courseEnd, last);
   assert.equal(buildPlan({ outline: demo, from: '2026-12-15' }).summary.courseEnd, last);
 });
+
+// ---- R002: a confirmed year is the student's date in previews too ----
+
+const firstSession = (s) => ({
+  course: {},
+  sessions: [{ label: 'Day 1', date: '2026-12-22', ...s }],
+  topics: [{ id: 't1', title: 'Vectors', session: 'Day 1', taughtOn: null }],
+  assessments: [],
+});
+const sources = (outline) => {
+  const plan = buildPlan({ outline, from: '2026-12-15' });
+  const p = items(plan);
+  return {
+    effective: effectiveDates(outline).topics.get('t1').source ?? null,
+    study: p.find((i) => i.kind === 'study')?.anchor.source ?? null,
+    preview: p.find((i) => i.kind === 'preview')?.anchor ?? null,
+    classStartSource: plan.summary.classStartSource,
+    needs: plan.needsInput.some((n) => n.reason === 'year-unconfirmed'),
+  };
+};
+
+test('R002: a first class whose year the student confirmed anchors previews as theirs', () => {
+  const r = sources(
+    firstSession({ dateSource: 'syllabus', yearAssumed: false, yearConfirmed: true }),
+  );
+  assert.equal(r.effective, 'user');
+  assert.equal(r.study, 'user');
+  assert.deepEqual(r.preview, { date: '2026-12-22', source: 'user' });
+  assert.equal(r.classStartSource, 'user');
+});
+
+test('R002 controls: unconfirmed, verified, calculated and manual first classes', () => {
+  // Unconfirmed year: no preview, no class start, and it asks the student.
+  const held = sources(firstSession({ dateSource: 'syllabus', yearAssumed: true }));
+  assert.deepEqual(
+    [held.effective, held.study, held.preview, held.classStartSource, held.needs],
+    [null, null, null, null, true],
+  );
+  for (const source of ['syllabus', 'calculated', 'user']) {
+    const r = sources(firstSession({ dateSource: source }));
+    assert.deepEqual(r.preview, { date: '2026-12-22', source }, source);
+    assert.equal(r.classStartSource, source, source);
+    assert.equal(r.study, source, source);
+  }
+});

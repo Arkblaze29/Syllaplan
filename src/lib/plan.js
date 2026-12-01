@@ -179,7 +179,8 @@ export function buildPlan({ outline, from, studyDays = ALL_DAYS, maxPerDay = 2 }
   const firstClass =
     (outline.sessions ?? [])
       .filter((s) => s.date && TRUSTED.has(s.dateSource) && !s.yearAssumed)
-      .map((s) => ({ date: s.date, source: s.dateSource }))
+      // A year the student confirmed is their input, as in effectiveDates.
+      .map((s) => ({ date: s.date, source: s.yearConfirmed ? 'user' : s.dateSource }))
       .sort(byDate)[0] ??
     [...datedTopics].sort(byDate)[0] ??
     null;
