@@ -635,6 +635,30 @@ test('36 (R001-A/B round 2): repetition or a recognised first word never ends an
   }
 });
 
+test('37 (R001-B round 3): free text in parentheses does not make a schedule row', () => {
+  for (const q of [
+    'Quiz #1 (archived answer key).',
+    'September 15: class (enrolment snapshot).',
+    'Lab (equipment inventory).',
+    'Day 4 (cohort results): Quiz #1',
+  ]) {
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025 ${q}\n${MON}`);
+    assertWrapHeldBack(`Course year: 2026.\nFall 2025\n${q}\n${MON}`);
+  }
+  // A weekday or date in the parentheses is schedule syntax, and still ends the clause.
+  for (const [row, iso, evidence] of [
+    ['Day 4 (Mon, Dec 28): Quiz #1', '2026-12-28', 'Day 4 (Mon, Dec 28): Quiz #1'],
+    ['Day 2 (Sep 9)', '2025-09-15', MON],
+    ['Lab 1 (Tuesday)', '2025-09-15', MON],
+  ]) {
+    const src = `Fall 2025\n${row}\n${MON}`;
+    assert.ok(dateContext(src).termYears, src);
+    const r = pipeline(src, iso, evidence, '2019-01-01');
+    assert.equal(r.a.yearAssumed, undefined, src);
+    assert.deepEqual(r.item.anchor, { date: iso, source: 'syllabus' }, src);
+  }
+});
+
 // ---------------------------------------------------------------- confirming the year
 
 test('confirming the year makes it the student’s date, and then it is planned', () => {

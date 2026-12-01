@@ -195,11 +195,14 @@ const PROGRAMME =
  * - a row label and a date: "Quiz #1: Tuesday, September 15.";
  * - a date and a row label: "Mon, Sep 15: Quiz #1";
  * - two row labels: "Day 4 (Mon, Dec 28): Quiz #1".
+ * A label's parentheses may hold only a date or a weekday ("(Mon, Dec 28)", "(Sep 9)",
+ * "(Tuesday)"); any other words in them ("Quiz #1 (archived answer key)") are free text.
  */
 const ROW_WORD =
   'quiz|exam|midterm|final|test|assignment|homework|hw|project|lab|presentation|lecture|class|week|day|session|module|unit|chapter';
-const ROW_HEAD = `(?:${ROW_WORD})(?:\\s*#?\\d+[a-z]?)?(?:\\s*\\([^()]*\\))?`;
 const ROW_DATE = `(?:(?:${WEEKDAY_RE})\\.?,?\\s+)?(?:(?:${MONTH_RE})\\.?\\s+\\d{1,2}(?:,?\\s+\\d{4})?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)`;
+const ROW_WHEN = `\\(\\s*(?:${ROW_DATE}|(?:${WEEKDAY_RE})\\.?)\\s*\\)`;
+const ROW_HEAD = `(?:${ROW_WORD})(?:\\s*#?\\d+[a-z]?)?(?:\\s*${ROW_WHEN})?`;
 const SCHEDULE_ROW = new RegExp(
   `^(?:[•·*-]\\s*)?(?:${ROW_HEAD}|${ROW_HEAD}\\s*:\\s*${ROW_DATE}|${ROW_DATE}\\s*[:-]\\s*${ROW_HEAD}|${ROW_HEAD}\\s*:\\s*${ROW_HEAD})\\s*[.;]?$`,
 );
