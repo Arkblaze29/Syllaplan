@@ -13,6 +13,16 @@ const MAX_NOTES_FILES = 5;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES } });
 
 /**
+ * The web addresses allowed to call the API, from ALLOWED_ORIGIN: one, or several separated by
+ * commas (the page's old and new hosts while it moves). Trailing slashes are dropped.
+ */
+export const originsFromEnv = (value) =>
+  (value ?? '')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+/**
  * @param {{ guard?: ReturnType<import('./lib/guard.js').createGuard> | null,
  *   allowedOrigins?: string[], trustProxy?: number | boolean }} [opts]
  * Deployed: a guard (demo-site limits), the web page's origin, and trust in Render's proxy so
@@ -24,7 +34,7 @@ export function createApp({ guard = null, allowedOrigins = [], trustProxy = fals
   // Browsers send the origin with no trailing slash; tolerate one in the setting.
   const origins = allowedOrigins.map((o) => o.trim().replace(/\/+$/, ''));
 
-  // The web page is served from another site (Netlify): only that origin may call the API.
+  // The web page is served from another site (Render or Netlify): only those origins may call.
   app.use((req, res, next) => {
     const origin = req.headers.origin;
     if (origin && origins.includes(origin)) {

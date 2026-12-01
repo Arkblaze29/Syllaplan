@@ -1,10 +1,12 @@
-import { createApp } from './app.js';
+import { createApp, originsFromEnv } from './app.js';
 import { createGuard } from './lib/guard.js';
 
 const port = Number(process.env.PORT) || 3001;
-// ALLOWED_ORIGIN is set only when deployed (the Netlify address): that turns on the demo-site
-// limits and trusts Render's proxy for visitor addresses. DEMO_*_PER_DAY exist for testing.
-const origin = process.env.ALLOWED_ORIGIN;
+// ALLOWED_ORIGIN is set only when deployed (the web page's address, or several separated by
+// commas): that turns on the demo-site limits and trusts Render's proxy for visitor addresses.
+// DEMO_*_PER_DAY exist for testing.
+const origins = originsFromEnv(process.env.ALLOWED_ORIGIN);
+const origin = origins.length > 0;
 const envNumber = (name, fallback) => Number(process.env[name]) || fallback;
 const app = origin
   ? createApp({
@@ -12,7 +14,7 @@ const app = origin
         uploadsPerDay: envNumber('DEMO_UPLOADS_PER_DAY', 3),
         quizzesPerDay: envNumber('DEMO_QUIZZES_PER_DAY', 10),
       }),
-      allowedOrigins: [origin],
+      allowedOrigins: origins,
       // Proxy hops in front of the app. Render measured 3 (render.yaml sets it): /api/health's
       // forwardedFor should equal this number; if it doesn't, visitors share or dodge limits.
       trustProxy: envNumber('TRUST_PROXY', 1),

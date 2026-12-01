@@ -121,18 +121,20 @@ If the default model is overloaded or out of quota, the server falls back to
 
 ## Deploy your own
 
-The live site is two free services: the web page on **Netlify** (static files) and the API on
-**Render** (a Node web service that holds the Gemini key). Both deploy from this repo.
+The live site is two free **Render** services from one Blueprint: the web page (a static site)
+and the API (a Node web service that holds the Gemini key). Both deploy from this repo.
 
-1. **Render (API):** New → Blueprint → pick this repo. Render reads `render.yaml` and asks for two
-   values: `GEMINI_API_KEY` (your key) and `ALLOWED_ORIGIN` (your Netlify address, e.g.
-   `https://your-site.netlify.app`; put a placeholder for now). Note the API's address, e.g.
-   `https://syllaplan-api.onrender.com`.
-2. **Netlify (web page):** Add new site → Import from Git → pick this repo. `netlify.toml` sets
-   the build. Under Site configuration → Environment variables, add `VITE_API_URL` = the Render
-   address, then deploy.
-3. Back in Render, set `ALLOWED_ORIGIN` to the final Netlify address (no trailing slash). Only
-   that site may call the API.
+1. **Render:** New → Blueprint → pick this repo. Render reads `render.yaml` and creates
+   `syllaplan-api` and `syllaplan-web`. It asks for `GEMINI_API_KEY` (your key) and
+   `ALLOWED_ORIGIN` (put a placeholder for now).
+2. If your API's address isn't `https://syllaplan-api.onrender.com`, set `VITE_API_URL` on
+   `syllaplan-web` to it and redeploy the web page (the address is built into the page).
+3. Set `ALLOWED_ORIGIN` on `syllaplan-api` to the web page's address (no trailing slash), e.g.
+   `https://syllaplan-web.onrender.com`. Only that site may call the API. To allow more than one
+   (say, while moving hosts), separate them with commas.
+
+The web page can instead be built on **Netlify** (`netlify.toml`, with `VITE_API_URL` set in its
+dashboard); add its address to `ALLOWED_ORIGIN`.
 
 Check it: open `<render address>/api/health`. It should show `"keyConfigured":true`,
 `"limits":{"uploads":3,"quizzes":10}` and `"forwardedFor":3`. `forwardedFor` counts the proxies

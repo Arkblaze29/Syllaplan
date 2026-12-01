@@ -1,6 +1,6 @@
-# Render Blueprint for the Syllaplan API (free web service).
-# The web page is deployed separately on Netlify (see netlify.toml).
+# Render Blueprint for Syllaplan: the API (free web service) and the web page (free static site).
 # GEMINI_API_KEY and ALLOWED_ORIGIN are entered in Render's dashboard, never committed.
+# (The web page can also be built on Netlify with netlify.toml.)
 services:
   - type: web
     name: syllaplan-api
@@ -18,5 +18,19 @@ services:
         value: '3'
       - key: GEMINI_API_KEY
         sync: false
-      - key: ALLOWED_ORIGIN # the Netlify address, e.g. https://syllaplan.netlify.app
+      # The web page's address, no trailing slash. Several are allowed, comma-separated, e.g.
+      # https://syllaplan-web.onrender.com,https://syllaplan-189g.netlify.app
+      - key: ALLOWED_ORIGIN
         sync: false
+
+  # The web page: static files built by Vite. VITE_API_URL is read at build time.
+  - type: web
+    name: syllaplan-web
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: VITE_API_URL
+        value: https://syllaplan-api.onrender.com

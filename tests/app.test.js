@@ -1,6 +1,6 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createApp } from '../server/app.js';
+import { createApp, originsFromEnv } from '../server/app.js';
 import { createGuard } from '../server/lib/guard.js';
 
 // Real HTTP on a random port. Every request here is answered or refused before any AI call.
@@ -108,4 +108,25 @@ test('a request from another site is refused before it can spend a visitor’s a
 test('requests with no Origin header (curl, health checks) still work', async () => {
   const base = await serve({ guard: createGuard(), allowedOrigins: [ORIGIN] });
   assert.equal((await fetch(`${base}/api/health`)).status, 200);
+});
+
+test('ALLOWED_ORIGIN can list several web addresses, comma-separated', () => {
+  assert.deepEqual(originsFromEnv(undefined), []);
+  assert.deepEqual(originsFromEnv(''), []);
+  assert.deepEqual(originsFromEnv(ORIGIN), [ORIGIN]);
+  assert.deepEqual(originsFromEnv(` ${ORIGIN}/ , https://syllaplan-web.onrender.com ,`), [
+    ORIGIN,
+    'https://syllaplan-web.onrender.com',
+  ]);
+});
+
+test('CORS: both web addresses work while the page moves host', async () => {
+  const RENDER = 'https://syllaplan-web.onrender.com';
+  const base = await serve({ allowedOrigins: originsFromEnv(`${ORIGIN},${RENDER}`) });
+  for (const o of [ORIGIN, RENDER]) {
+    const r = await fetch(`${base}/api/health`, { headers: { Origin: o } });
+    assert.equal(r.headers.get('access-control-allow-origin'), o);
+  }
+  const other = await fetch(`${base}/api/health`, { headers: { Origin: 'https://evil.example' } });
+  assert.equal(other.headers.get('access-control-allow-origin'), null);
 });
