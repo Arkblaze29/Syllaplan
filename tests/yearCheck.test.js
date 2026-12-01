@@ -1,12 +1,17 @@
-// Judge review: a yearless date's year must be pinned down by the syllabus, or the student
-// confirms it. Unrelated full dates and conflicting printed years must not settle it.
-// Offline: simulated model output only.
+// Judge review: a yearless date's year must be pinned down by the syllabus's own course dates,
+// or the student confirms it. Unrelated full dates and conflicting printed years must not
+// settle it. Offline: simulated model output only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { readPdf } from '../server/lib/pdf.js';
 import { verifyOutline } from '../server/lib/extract.js';
 import { verifyDate, dateContext } from '../server/lib/dates.js';
 import { effectiveDates } from '../src/lib/effective.js';
 import { buildPlan } from '../src/lib/plan.js';
+
+/** Before every date tested here, so a wrongly accepted date would really be planned. */
+const EARLY = '2024-01-01';
 
 const quiz = (date, evidence) => ({ name: 'Quiz #1', kind: 'quiz', date, evidence });
 const model = (assessments) => ({
@@ -20,78 +25,134 @@ const model = (assessments) => ({
 const check = (source, iso, quote = 'Quiz #1: September 15.') =>
   verifyDate({ quote, iso, identifiers: ['Quiz #1'], ctx: dateContext(source) });
 
+/** What the planner does with one assessment. */
+function planned(outline, id, from = EARLY) {
+  const plan = buildPlan({ outline, from });
+  const item = plan.days
+    .flatMap((d) => d.items.map((i) => ({ ...i, date: d.date })))
+    .find((i) => i.kind === 'assessment' && i.assessmentId === id);
+  const needs = plan.needsInput.find((n) => n.kind === 'assessment' && n.id === id) ?? null;
+  return { item: item ?? null, scheduled: Boolean(item), needs };
+}
+
 /** Verify → effective date → plan, for one quiz. */
-function pipeline(source, date, evidence) {
+function pipeline(source, date, evidence = 'Quiz #1: September 15.', from = EARLY) {
   const outline = verifyOutline(model([quiz(date, evidence)]), source);
   const a = outline.assessments[0];
   const eff = effectiveDates(outline).assessments.get(a.id);
-  const plan = buildPlan({ outline, from: '2026-08-01' });
-  const scheduled = plan.days.some((d) =>
-    d.items.some((i) => i.kind === 'assessment' && i.assessmentId === a.id),
-  );
-  const needsInput = plan.needsInput.some((n) => n.kind === 'assessment' && n.id === a.id);
-  return { a, eff, scheduled, needsInput };
+  return { outline, a, eff, ...planned(outline, a.id, from) };
 }
 
-const TEXTBOOK =
-  'Textbook published January 1, 2024. Course: September 1, 2026 to December 20, 2026. Quiz #1: September 15.';
-const TWO_YEAR = 'Course: September 1, 2026 to December 20, 2027. Quiz #1: September 15.';
-
-test('an unrelated full date (textbook 2024) does not establish the year', () => {
-  const v = check(TEXTBOOK, '2024-09-15');
-  assert.equal(v.ok, true);
-  assert.equal(v.yearAssumed, true);
-  // Even the course's own year is not certain while 2024–2026 all remain possible.
-  assert.equal(check(TEXTBOOK, '2026-09-15').yearAssumed, true);
-
-  const { a, eff, scheduled, needsInput } = pipeline(
-    TEXTBOOK,
-    '2024-09-15',
-    'Quiz #1: September 15.',
+/** The date is kept out of the plan: never "found in syllabus", never scheduled. */
+function assertHeldBack(r, label) {
+  assert.ok(
+    r.a.dateCheck !== 'verified' || r.a.yearAssumed === true,
+    `${label}: verified outright`,
   );
-  assert.equal(a.yearAssumed, true);
-  assert.deepEqual(eff, { date: null, reason: 'year-unconfirmed' });
-  assert.equal(scheduled, false);
-  assert.equal(needsInput, true);
+  assert.equal(r.eff.date, null, label);
+  assert.notEqual(r.eff.source, 'syllabus', label);
+  assert.equal(r.scheduled, false, label);
+  assert.ok(r.needs, `${label}: listed under Needs your input`);
+}
+
+// ---------------------------------------------------------------- unrelated full dates
+
+test('a: "Fall 2026" + a 2024 textbook date does not settle September 15 as 2024', () => {
+  const src = 'Fall 2026. Textbook published September 1, 2024. Quiz #1: September 15.';
+  const v = check(src, '2024-09-15');
+  assert.ok(!v.ok || v.yearAssumed, JSON.stringify(v));
+  assertHeldBack(pipeline(src, '2024-09-15'), 'a 2024');
+  // The term's own year is still the student's to confirm: the textbook date settles nothing.
+  const r = pipeline(src, '2026-09-15');
+  assert.equal(r.a.yearAssumed, true);
+  assert.equal(r.needs.reason, 'year-unconfirmed');
+  assertHeldBack(r, 'a 2026');
 });
 
-test('a course span covering two Septembers leaves the year to the student', () => {
+test('b: no printed term, only a textbook date: January 15 is not schedulable', () => {
+  const src = 'Textbook published January 1, 2024. Quiz #1: January 15.';
+  const r = pipeline(src, '2024-01-15', 'Quiz #1: January 15.');
+  assert.equal(r.a.yearAssumed, true);
+  assert.equal(r.needs.reason, 'year-unconfirmed');
+  assertHeldBack(r, 'b');
+});
+
+test('c: an unrelated full date in the term’s own year does not settle it either', () => {
+  const src = 'Fall 2026. Syllabus updated August 20, 2026. Quiz #1: September 15.';
+  const r = pipeline(src, '2026-09-15');
+  assert.equal(r.a.yearAssumed, true);
+  assertHeldBack(r, 'c');
+});
+
+test('only a printed course range counts as the course’s dates', () => {
+  assert.equal(dateContext('Textbook published September 1, 2024.').span, null);
+  const both = dateContext(
+    'Textbook published January 1, 2024. Course: September 1, 2026 to December 20, 2026.',
+  );
+  assert.deepEqual(
+    [both.span.min, both.span.max].map((d) => d.toISOString().slice(0, 10)),
+    ['2026-09-01', '2026-12-20'],
+  );
+});
+
+test('a course range beside a textbook date: the range decides, the textbook is ignored', () => {
+  const src =
+    'Textbook published January 1, 2024. Course: September 1, 2026 to December 20, 2026. Quiz #1: September 15.';
+  assert.equal(check(src, '2024-09-15').ok, false); // outside the course's dates
+  assertHeldBack(pipeline(src, '2024-09-15'), 'textbook 2024');
+  const r = pipeline(src, '2026-09-15');
+  assert.equal(r.eff.source, 'syllabus');
+  assert.equal(r.item.date, '2026-09-15');
+});
+
+test('a course range covering two Septembers leaves the year to the student', () => {
+  const src = 'Course: September 1, 2026 to December 20, 2027. Quiz #1: September 15.';
   for (const iso of ['2026-09-15', '2027-09-15']) {
-    const v = check(TWO_YEAR, iso);
+    const v = check(src, iso);
     assert.equal(v.ok, true, iso);
     assert.equal(v.yearAssumed, true, iso);
-    const { eff, scheduled } = pipeline(TWO_YEAR, iso, 'Quiz #1: September 15.');
-    assert.equal(eff.reason, 'year-unconfirmed', iso);
-    assert.equal(scheduled, false, iso);
+    assertHeldBack(pipeline(src, iso), iso);
   }
 });
 
+// ---------------------------------------------------------------- confirming the year
+
 test('confirming the year makes it the student’s date, and then it is planned', () => {
-  const { a } = pipeline(TWO_YEAR, '2026-09-15', 'Quiz #1: September 15.');
-  const outline = {
-    course: {},
-    sessions: [],
-    topics: [],
+  const src = 'Course: September 1, 2026 to December 20, 2027. Quiz #1: September 15.';
+  const { outline, a } = pipeline(src, '2026-09-15');
+
+  const before = planned(outline, a.id);
+  assert.equal(before.scheduled, false);
+  assert.equal(before.needs.reason, 'year-unconfirmed');
+
+  const confirmed = {
+    ...outline,
     assessments: [{ ...a, yearAssumed: false, yearConfirmed: true }],
   };
-  assert.deepEqual(effectiveDates(outline).assessments.get(a.id), {
+  assert.deepEqual(effectiveDates(confirmed).assessments.get(a.id), {
     date: '2026-09-15',
     source: 'user',
     via: 'own',
   });
+  const after = planned(confirmed, a.id);
+  assert.equal(after.item.date, '2026-09-15');
+  assert.deepEqual(after.item.anchor, { date: '2026-09-15', source: 'user' });
+  assert.equal(after.needs, null);
 });
 
-test('a single-year course still settles the year by itself', () => {
+// ---------------------------------------------------------------- controls
+
+test('d: a single-year course range still settles the year by itself', () => {
   const src = 'Course: September 1, 2026 to December 20, 2026. Quiz #1: September 15.';
-  const v = check(src, '2026-09-15');
-  assert.deepEqual(v, { ok: true });
+  assert.deepEqual(check(src, '2026-09-15'), { ok: true });
   assert.equal(check(src, '2025-09-15').ok, false);
-  const { eff, scheduled } = pipeline(src, '2026-09-15', 'Quiz #1: September 15.');
-  assert.equal(eff.source, 'syllabus');
-  assert.equal(scheduled, true);
+  const r = pipeline(src, '2026-09-15');
+  assert.equal(r.eff.source, 'syllabus');
+  assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' });
+  assert.equal(r.needs, null);
 });
 
-test('a December–January course still settles the year of a January date', () => {
+test('d: a December–January course still settles the year of a January date', () => {
   const src =
     'Classes: December 22, 2026 to January 9, 2027. Final Exam on Jan 8. Quiz #1: Dec 28.';
   const v = (iso, quote, id) =>
@@ -99,9 +160,29 @@ test('a December–January course still settles the year of a January date', () 
   assert.deepEqual(v('2027-01-08', 'Final Exam on Jan 8.', 'Final Exam'), { ok: true });
   assert.deepEqual(v('2026-12-28', 'Quiz #1: Dec 28.', 'Quiz #1'), { ok: true });
   assert.equal(v('2026-01-08', 'Final Exam on Jan 8.', 'Final Exam').ok, false);
+  // The demo writes its weeks as "December 22, 2026 ~ December 24, 2026".
+  const tilde = dateContext('Week 1 December 22, 2026 ~ December 24, 2026 Day 1 (Tue, Dec 22)');
+  assert.equal(tilde.span.min.toISOString().slice(0, 10), '2026-12-22');
 });
 
-test('conflicting printed years for one item: rejected, in either order, never planned', () => {
+test('d: the demo syllabus’s course dates still settle its years', async () => {
+  const { text } = await readPdf(await readFile('demo/syllabus.pdf'));
+  const ctx = dateContext(text);
+  assert.deepEqual(
+    [ctx.span.min, ctx.span.max].map((d) => d.toISOString().slice(0, 10)),
+    ['2026-12-22', '2027-01-08'],
+  );
+});
+
+test('d: a year printed with the item itself is verified, even beside a textbook date', () => {
+  const src = 'Textbook published January 1, 2024. Quiz #1: September 15, 2026.';
+  const r = pipeline(src, '2026-09-15', 'Quiz #1: September 15, 2026.');
+  assert.equal(r.a.dateCheck, 'verified');
+  assert.equal(r.a.yearAssumed, undefined);
+  assert.deepEqual(r.item.anchor, { date: '2026-09-15', source: 'syllabus' });
+});
+
+test('d: conflicting printed years for one item: rejected, in either order, never planned', () => {
   for (const src of [
     'Quiz #1: September 15, 2026. Quiz #1: September 15, 2027.',
     'Quiz #1: September 15, 2027. Quiz #1: September 15, 2026.',
@@ -111,21 +192,19 @@ test('conflicting printed years for one item: rejected, in either order, never p
       assert.equal(v.ok, false, `${src} → ${iso}`);
       assert.match(v.reason, /2026 and 2027/);
     }
-    const { a, eff, scheduled } = pipeline(src, '2026-09-15', src);
-    assert.equal(a.dateCheck, 'unverified');
-    assert.equal(a.date, null);
-    assert.equal(eff.date, null);
-    assert.equal(scheduled, false);
+    const r = pipeline(src, '2026-09-15', src);
+    assert.equal(r.a.dateCheck, 'unverified');
+    assert.equal(r.a.date, null);
+    assertHeldBack(r, src);
   }
 });
 
-test('repeated mentions agreeing on the year still pass', () => {
+test('d: repeated mentions agreeing on the year still pass', () => {
   const src = 'Quiz #1: September 15, 2026. Quiz #1: September 15, 2026.';
   assert.deepEqual(check(src, '2026-09-15', src), { ok: true });
   assert.equal(check(src, '2027-09-15', src).ok, false);
   // One mention with the year, one without: the stated year settles it.
   const mixed = 'Quiz #1: September 15, 2026. Reminder: Quiz #1 on September 15.';
   assert.deepEqual(check(mixed, '2026-09-15', mixed), { ok: true });
-  const { scheduled } = pipeline(src, '2026-09-15', src);
-  assert.equal(scheduled, true);
+  assert.equal(pipeline(src, '2026-09-15', src).item.date, '2026-09-15');
 });

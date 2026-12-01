@@ -137,9 +137,13 @@ export function findDateMentions(norm, order = numericOrder(norm)) {
   return out.sort((a, b) => a.index - b.index);
 }
 
+/** What may sit between the two ends of a printed date range. */
+const RANGE_GAP = /^\s*(?:[-–—~]|to|through|thru|until|till)\s*$/;
+
 /**
  * What the syllabus itself says about dates, computed once per document:
- * - span: earliest/latest fully dated (day, month, year) mention,
+ * - span: earliest/latest end of a fully dated range ("Sep 1, 2026 – Dec 20, 2026"); lone full
+ *   dates don't count,
  * - courseYears: [y-1, y+1] around the latest plausible year printed anywhere ("Fall 2026"
  *   → its January finals; "Spring 2027" → a December start). It only rules years out: a date
  *   accepted through it still carries yearAssumed,
@@ -148,9 +152,18 @@ export function findDateMentions(norm, order = numericOrder(norm)) {
 export function dateContext(sourceText) {
   const norm = normalize(sourceText);
   const order = numericOrder(norm);
-  const full = findDateMentions(norm, order)
-    .filter((m) => m.year && !m.ambiguous)
-    .map((m) => Date.UTC(m.year, m.month, m.day));
+  // Only full dates printed as a range ("September 1, 2026 to December 20, 2026",
+  // "December 22, 2026 ~ December 24, 2026") are the course's own dates. A lone full date
+  // (a textbook's publication, a "last updated") says nothing about when the course runs.
+  const mentions = findDateMentions(norm, order);
+  const full = [];
+  for (let i = 0; i + 1 < mentions.length; i++) {
+    const [a, b] = [mentions[i], mentions[i + 1]];
+    if (!a.year || !b.year || a.ambiguous || b.ambiguous) continue;
+    const from = Date.UTC(a.year, a.month, a.day);
+    const to = Date.UTC(b.year, b.month, b.day);
+    if (to >= from && RANGE_GAP.test(norm.slice(a.end, b.index))) full.push(from, to);
+  }
   const span = full.length
     ? { min: new Date(Math.min(...full)), max: new Date(Math.max(...full)) }
     : null;
