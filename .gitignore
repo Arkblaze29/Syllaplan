@@ -20,7 +20,8 @@ SLAY HACKS 2026 - Syllabus Agent build spec.md
 # Local tool workspaces (plans in progress, design mockups)
 .superpowers/
 
-# Local handoff notes for Claude (status, private details)
+# Notes for Claude Code: project rules and local handoff (status, private details)
+CLAUDE.md
 CLAUDE.local.md
 
 # Codex/Claude review handoffs (local only)
