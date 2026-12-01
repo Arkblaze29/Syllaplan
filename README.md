@@ -47,10 +47,11 @@ from, checked word for word.
    and each topic/assessment is linked to the session row ("Day 4") it is listed under.
 6. **Plan** — a fixed set of rules in the browser (no AI, so it re-plans instantly as you edit)
    turns the outline into a day-by-day plan that follows the class:
-   - study each topic on the first chosen study day on or after the day it is taught (at most 2
-     new topics a day, or 1), from today or a chosen date; with all days chosen and the default of
-     2, that is the taught day itself. A topic that can't fit before its exam goes to _Needs your
-     input_ rather than being squeezed in;
+   - study each topic on the first chosen study day, on or after the day it is taught, that still
+     has room (at most 2 new topics a day, or 1), from today or a chosen date. A topic that would
+     land on or after the last dated quiz or exam (usually the final) goes to _Needs your input_
+     rather than being squeezed in; one pushed onto or past an earlier quiz or exam stays in the
+     plan, marked with a warning;
    - review 1 day before each quiz and 2 days before each midterm/final (finals are cumulative);
    - preview the first topics in the week before class 1;
    - anything without a usable date goes to a _Needs your input_ list instead of being guessed.
